@@ -33,6 +33,8 @@ public final class Rival {
 
   private static final int INVALID_MODE = 14;
 
+  private static final List<Integer> ENDS = List.of(64, 256, 1000);
+
   public record Game(List<Finale> seasons, Finale finale) {
     public Game {
       seasons = List.copyOf(seasons);
@@ -269,8 +271,6 @@ public final class Rival {
             .toList();
     return new Advice(RivalMatch.VERSION, gain, Optional.of(new Suggestion(gain, saved, changes)));
   }
-
-  private static final List<Integer> ENDS = List.of(64, 256, 1000);
 
   private List<Finale> survivors(List<Finale> plans, Map<Finale, Scores> scores, int end) {
     return plans.stream()

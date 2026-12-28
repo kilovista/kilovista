@@ -15,6 +15,8 @@ public enum Season {
   SPRING("2027-05-15", 14),
   SUMMER("2027-07-17", 27);
 
+  private static final double CLOUDY_MIDPOINT = .375;
+
   private static final java.util.Map<Season, List<Double>> CLEAR_SKY =
       java.util.Arrays.stream(values())
           .collect(
@@ -81,8 +83,6 @@ public enum Season {
       default -> throw new IllegalArgumentException("Expected draw 1 through 3");
     };
   }
-
-  private static final double CLOUDY_MIDPOINT = .375;
 
   public List<WorldDay> hardDays() {
     var campaign = Campaign.RIVERSIDE;

@@ -41,6 +41,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -60,6 +62,8 @@ import tools.jackson.databind.json.JsonMapper;
   "PMD.UnitTestAssertionsShouldIncludeMessage"
 })
 class RivalIntegrationTest {
+  private static final Logger LOGGER = LoggerFactory.getLogger(RivalIntegrationTest.class);
+
   private static final JsonMapper JSON = new JsonMapper();
 
   private static final String FAILED = "failed";
@@ -282,7 +286,7 @@ class RivalIntegrationTest {
             + Files.readAllLines(root.resolve("worker-0")).stream()
                 .filter(l -> l.contains("Started RivalWorker"))
                 .toList();
-    org.slf4j.LoggerFactory.getLogger(getClass()).warn("Resources {}", metrics);
+    LOGGER.warn("Resources {}", metrics);
   }
 
   @Test

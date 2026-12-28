@@ -129,11 +129,11 @@ final class CampaignSearch {
 
   private final List<Year> leaders = new ArrayList<>();
 
-  private Optional<Year> eleven = Optional.empty();
+  private final int minimum;
 
-  Year bestEleven() {
-    return eleven.orElseThrow();
-  }
+  private final java.util.function.Consumer<Year> visitor;
+
+  private Optional<Year> eleven = Optional.empty();
 
   private long surprises;
 
@@ -145,6 +145,10 @@ final class CampaignSearch {
 
   private Optional<Year> economical = Optional.empty();
 
+  Year bestEleven() {
+    return eleven.orElseThrow();
+  }
+
   CampaignSearch(CampaignPhysics physics, Prices prices, CommunityBattery battery) {
     this(prices, prepare(physics, battery), false);
   }
@@ -152,10 +156,6 @@ final class CampaignSearch {
   private CampaignSearch(Prices prices, List<List<Choice>> options, boolean winnersOnly) {
     this(prices, options, winnersOnly, 0, y -> {});
   }
-
-  private final int minimum;
-
-  private final java.util.function.Consumer<Year> visitor;
 
   static CampaignSearch rival(java.util.function.Consumer<Year> visitor) {
     return new CampaignSearch(
