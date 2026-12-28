@@ -1,0 +1,225 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.block-frame {
+  height: 100%;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.block-scene {
+  width: min(100cqw, 110cqh);
+  aspect-ratio: 11 / 10;
+  position: relative;
+}
+.block-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.block-band {
+  --band: var(--kv-accent);
+  position: absolute;
+  left: 34%;
+  width: 34%;
+  height: 13%;
+  transform: translateY(-50%);
+  background: color-mix(in srgb, var(--band) 9%, transparent);
+  border: 0;
+  border-right: 2px solid var(--band);
+  cursor: pointer;
+  font: inherit;
+  color: var(--kv-ink);
+}
+.block-band[data-high='true'] {
+  --band: var(--kv-warning);
+}
+.block-band:hover,
+.block-band:focus-visible {
+  background: color-mix(in srgb, var(--band) 25%, transparent);
+}
+.block-band span,
+.block-node,
+.block-hint {
+  position: absolute;
+  background: var(--glass);
+  border-radius: var(--kv-space-2);
+  padding: var(--kv-space-2);
+  transform: translateY(-50%);
+  box-shadow: var(--kv-panel-shadow);
+}
+.block-band span {
+  left: 104%;
+  top: 50%;
+  width: 85%;
+  border: 1px solid var(--band);
+  text-align: left;
+}
+.block-band strong,
+.block-row strong {
+  white-space: nowrap;
+}
+[data-system='rooftop'] {
+  --system-color: var(--kv-energy-solar);
+}
+[data-system='plant'] {
+  --system-color: var(--kv-accent);
+}
+[data-system='charging'] {
+  --system-color: var(--kv-energy-storage);
+}
+[data-system='apartments'] {
+  --system-color: var(--kv-muted);
+}
+.block-node {
+  display: flex;
+  align-items: center;
+  gap: var(--kv-space-2);
+  right: 71%;
+  max-width: 28%;
+  border: 1px solid var(--system-color);
+}
+.block-node[data-system='charging'] {
+  left: 71%;
+  right: auto;
+}
+.block-node strong,
+.block-row small,
+.block-limit strong {
+  display: block;
+}
+.block-node .ui-icon,
+.block-row[data-system] .ui-icon {
+  color: var(--system-color);
+}
+.block-hint {
+  bottom: 0;
+  left: 1%;
+  transform: none;
+}
+.block-row {
+  display: flex;
+  align-items: center;
+  gap: var(--kv-space-2);
+  min-height: 2.2rem;
+  font-kerning: none;
+  font-variant-numeric: tabular-nums;
+}
+.block-row strong {
+  margin-left: auto;
+}
+button.block-row {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+button.block-row:hover {
+  color: var(--kv-accent);
+}
+.block-systems h2,
+.block-levers,
+.block-limit {
+  border-top: 1px solid var(--kv-line);
+  margin: var(--kv-space-3) 0 var(--kv-space-2);
+  padding-top: var(--kv-space-3);
+}
+.block-systems h2,
+.block-levers summary {
+  font-size: var(--kv-type-body);
+  font-weight: 600;
+}
+.block-levers summary {
+  cursor: pointer;
+}
+.block-demand {
+  font-size: var(--kv-type-reading);
+  line-height: 1.15;
+}
+.block-bar {
+  display: flex;
+  height: var(--kv-space-3);
+  border-radius: var(--kv-space-1);
+  overflow: hidden;
+  margin-block: var(--kv-space-3);
+}
+.block-bar span,
+.block-row i {
+  background: var(--system-color);
+}
+.block-row i {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+}
+.block-limit span {
+  color: var(--kv-energy-storage);
+}
+.block-limit[data-met='false'] span {
+  color: var(--kv-error);
+}
+@container (width < 560px) {
+  .block-node .ui-icon {
+    display: none;
+  }
+  .block-node,
+  .block-band span {
+    padding: var(--kv-space-1);
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (height <= 800px) {
+  .block-panel .block-row,
+  .block-systems .block-row {
+    min-height: 2rem;
+  }
+  .block-systems h2,
+  .block-levers {
+    margin-top: var(--kv-space-2);
+    padding-top: var(--kv-space-2);
+  }
+  .block-demand {
+    font-size: var(--kv-type-brand);
+  }
+}
+
+.block-scene {
+  font-size: var(--kv-type-caption);
+}
+.block-node strong,
+.block-row[data-system] strong {
+  color: var(--system-color);
+}
+.block-band strong {
+  color: var(--band);
+}
+.block-demand {
+  color: var(--world-loading);
+}
+@media (width >= 900px) {
+  .world-viewport:has(.block-frame) {
+    grid-row: 1;
+  }
+}
+@container (width >= 760px) {
+  .block-scene {
+    font-size: var(--kv-type-body);
+  }
+}
+.block-frame > .block-overlay {
+  height: 100%;
+}
+.block-limit .live-number {
+  text-align: start;
+}
+.block-limit > span {
+  display: block;
+  min-height: 2.5em;
+}

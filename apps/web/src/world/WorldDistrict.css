@@ -1,0 +1,202 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.world-timers {
+  display: grid;
+  padding: 0;
+  margin: var(--kv-space-3) 0;
+  border: 0;
+  font-size: var(--kv-type-caption);
+}
+.world-timers legend {
+  padding: 0 0 var(--kv-space-1);
+}
+.world-timers button,
+.district-tag {
+  color: var(--kv-ink);
+  background: var(--kv-panel);
+  font: inherit;
+  border: 1px solid var(--kv-line);
+  padding: var(--kv-space-2);
+}
+.world-timers button {
+  border-radius: var(--kv-space-2);
+}
+.world-timers button,
+.district-tag {
+  cursor: pointer;
+  min-height: 2.25rem;
+}
+.world-peak strong {
+  display: block;
+  color: var(--kv-accent);
+}
+.district-frame {
+  --district-grass: color-mix(in srgb, var(--kv-energy-storage) 14%, var(--kv-background));
+  height: 100%;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  background: radial-gradient(ellipse, var(--district-grass), var(--kv-background));
+}
+.district-map {
+  container-type: inline-size;
+  position: relative;
+  width: min(100cqw, 105cqh);
+  aspect-ratio: 720/680;
+  font-size: var(--kv-type-caption);
+}
+.district-map svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.district-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-size: var(--kv-type-caption);
+  border-radius: var(--kv-space-2);
+  box-shadow: var(--kv-panel-shadow);
+  border-color: var(--world-loading, var(--kv-line));
+}
+.district-tag strong {
+  color: var(--world-loading);
+  margin-left: var(--kv-space-1);
+}
+.district-map .district-tag[data-site='A'] {
+  left: 22%;
+  top: 38%;
+}
+.district-map .district-tag[data-site='B'] {
+  left: 78%;
+  top: 38%;
+}
+.district-map .district-tag[data-site='C'] {
+  left: 50%;
+  top: 5%;
+}
+.district-map .district-tag[data-site='station'] {
+  left: 50%;
+  top: 70%;
+}
+.district-grid h2 {
+  margin: 0 0 var(--kv-space-2);
+  font-size: var(--kv-type-subtitle);
+}
+.district-warning,
+.district-goals p {
+  display: flex;
+  align-items: center;
+  gap: var(--kv-space-2);
+  font-size: var(--kv-type-label);
+  margin: var(--kv-space-2) 0;
+}
+.district-goals {
+  border-top: 1px solid var(--kv-line);
+  margin-top: var(--kv-space-3);
+  padding-top: var(--kv-space-3);
+}
+.district-goals span {
+  font-weight: 700;
+  color: var(--kv-energy-storage);
+  font-size: var(--kv-type-subtitle);
+}
+.district-goals [data-met='false'] span {
+  color: var(--kv-error);
+}
+@container (width < 560px) {
+  .district-tag {
+    padding: var(--kv-space-1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-running='true'] .district-flow {
+    animation: district-flow 1s linear infinite;
+  }
+}
+@keyframes district-flow {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+
+/* Extend each label's hit area over its buildings, including on touch screens. */
+.district-map button.district-tag:not([data-site='station'])::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translateX(-50%);
+  width: 44cqw;
+  height: 28cqw;
+  clip-path: polygon(50% 0, 100% 52%, 50% 100%, 0 52%);
+}
+.district-map button.district-tag[data-site='C']::before {
+  width: 16cqw;
+  height: 29cqw;
+  clip-path: none;
+}
+button.district-tag:hover {
+  box-shadow: 0 0 var(--kv-space-3) var(--world-loading);
+}
+
+.world-heading {
+  display: grid;
+}
+
+.world-heading .world-question {
+  display: grid;
+  min-height: 1lh;
+  white-space: nowrap;
+}
+
+.world-question > * {
+  grid-area: 1 / 1;
+}
+
+/* Swap the text in one step and keep the question in the accessibility tree. */
+.world-question:has(output:not(:empty)) > * {
+  animation: world-update 0s 250ms both;
+}
+
+.world-question:has(output:not(:empty)) > span {
+  animation-direction: reverse;
+}
+
+@keyframes world-update {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.world-unavailable {
+  color: var(--kv-muted);
+  font-size: var(--kv-type-caption);
+}
+
+.world-batteries {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  min-width: 0;
+}
+
+.world-batteries button {
+  padding-inline: 0;
+}
+
+.district-projection {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  container-type: inline-size;
+}
+
+.district-projection .district-tag {
+  pointer-events: auto;
+  transform: translate(-50%, -100%);
+}

@@ -1,0 +1,9 @@
+{
+  "kind": "reset",
+  "eventId": 43,
+  "runId": "018f7e2a-4b1c-7abc-8def-0123456789ab",
+  "status": "running",
+  "terminal": false,
+  "progress": null,
+  "resetReason": "CURSOR_EXPIRED"
+}

@@ -1,0 +1,547 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+.year-heading input,
+.years form input {
+  border: 1px solid var(--kv-line);
+  background: var(--kv-raised);
+  color: var(--kv-ink);
+  font: inherit;
+  border-radius: 0.4em;
+  min-width: 0;
+  padding: 0.4em;
+}
+.year-heading input {
+  font-weight: bold;
+  background: transparent;
+  border-color: transparent;
+  border-radius: 0;
+}
+.year-heading input:hover {
+  border-color: var(--kv-accent);
+}
+.game-stage .game-panel.years {
+  padding: 1.2em;
+  gap: 0.7em;
+  font-size: var(--kv-type-subtitle);
+  overflow: auto;
+}
+.game-stage .years h2 {
+  font-size: var(--kv-type-brand);
+  line-height: 1.15;
+  display: block;
+  overflow-wrap: anywhere;
+}
+.game-stage .years .game-entry {
+  min-height: 4em;
+  margin-top: 0;
+}
+.years .year-list {
+  flex: 1;
+  padding: 0.2em;
+}
+.year-card {
+  position: relative;
+  background: var(--kv-raised);
+  border: 1px solid var(--edge);
+  border-radius: 0.7em;
+}
+.year-card:has(:checked) {
+  border-color: var(--kv-accent);
+}
+.year-card input {
+  position: absolute;
+  font: inherit;
+  cursor: pointer;
+}
+.year-card button {
+  display: grid;
+  gap: 1em;
+  width: 100%;
+  text-align: left;
+  padding: 1em;
+}
+.year-card span {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  min-width: 0;
+}
+.year-card button > span:first-child {
+  padding-left: 2.1em;
+}
+.year-card strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: auto;
+  font-size: var(--kv-type-title);
+}
+.year-card b,
+.year-label b,
+.years form button {
+  color: var(--kv-accent);
+  white-space: nowrap;
+}
+.year-card i {
+  font-size: var(--kv-type-title);
+  letter-spacing: 0.1em;
+}
+.year-card span span {
+  flex: 1;
+  gap: 0.2em;
+}
+.year-card meter {
+  min-width: 0;
+  width: 100%;
+  height: 0.65em;
+}
+.year-card meter::-webkit-meter-bar {
+  background: var(--kv-error);
+  border: none;
+}
+.year-card meter::-webkit-meter-optimum-value {
+  background: var(--kv-accent);
+}
+.years form,
+.year-links {
+  display: flex;
+  justify-content: center;
+  gap: 1em;
+}
+.year-links,
+.years output,
+.years small,
+.year-chart {
+  color: var(--kv-muted);
+  text-align: center;
+}
+.years output:empty {
+  display: none;
+}
+.year-links button,
+.year-watch,
+.years form button {
+  min-height: 44px;
+}
+.years button.year-watch {
+  border: 1px solid var(--edge);
+  border-radius: 0.6em;
+  color: var(--kv-accent);
+  min-height: 2.7em;
+  font-weight: 600;
+}
+.year-chart {
+  margin-block: auto;
+  display: grid;
+  gap: 0.7em;
+}
+.year-field {
+  display: grid;
+  grid-template-columns: 12% 76% 12%;
+  align-items: center;
+  font-size: var(--kv-type-caption);
+}
+.year-grid {
+  position: relative;
+}
+.year-grid .future-board {
+  aspect-ratio: 40/25;
+  margin: 0;
+}
+.year-grid i {
+  position: absolute;
+  width: 2px;
+  background: var(--kv-error);
+  height: calc(var(--leader) + var(--drop));
+  box-shadow: 0 0 0 1px var(--glass);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.year-grid i:before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  background: var(--kv-error);
+  border: 2px solid var(--kv-ink);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px var(--glass);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .year-grid i {
+    animation: year-marker 0.95s step-end;
+  }
+}
+@keyframes year-marker {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.year-chart {
+  --drop: 4.1em;
+}
+.year-grid .future-hint {
+  position: absolute;
+  top: calc(100% + 0.7rem);
+  width: 100%;
+  font-size: var(--kv-type-body);
+}
+.year-chart:has(.future-hint:not(:empty)) .year-field + div {
+  visibility: hidden;
+}
+.year-chart:has(.future-hint:not(:empty)) i {
+  display: none;
+}
+.year-chart .year-field + div {
+  position: relative;
+  background: var(--glass);
+  width: fit-content;
+  justify-self: center;
+}
+.year-label {
+  border: 1px solid var(--kv-error);
+  padding: 0.75em;
+  display: flex;
+  gap: 0.5em;
+  justify-content: space-between;
+  border-radius: 0.6em;
+  background: var(--kv-raised);
+  color: var(--kv-ink);
+  margin: 0.7em auto 0;
+  width: 88%;
+}
+.years .rival-score {
+  margin-top: auto;
+}
+.years .rival-key {
+  margin-bottom: auto;
+}
+.years .future-board {
+  flex-shrink: 0;
+}
+@media (width >= 900px) {
+  .kv-page-content.game-stage:has(.future.years[data-phase]) {
+    --world-right-gutter: clamp(27rem, 40vw, 36rem);
+  }
+}
+@media (width < 1200px) {
+  .game-stage .game-panel.years {
+    font-size: var(--kv-type-body);
+    padding: 0.85em;
+  }
+  .game-stage .years h2,
+  .year-card strong {
+    font-size: var(--kv-type-title);
+  }
+  .years .rival-score,
+  .year-card i {
+    font-size: var(--kv-type-subtitle);
+  }
+  .years .rival-score strong {
+    font-size: var(--kv-type-brand);
+  }
+  .year-card button {
+    padding: 0.8em;
+  }
+}
+@media (width < 900px) {
+  .kv-page-content.game-stage:has(.future.years[data-phase]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 26svh 0 minmax(0, 1fr);
+  }
+  .game-stage .game-panel.years {
+    gap: 0.4em;
+    padding: 0.7em;
+  }
+  .year-chart {
+    gap: 0.35em;
+  }
+  .year-label {
+    margin-top: 0.25em;
+    padding: 0.5em;
+    width: 100%;
+  }
+  .year-card strong {
+    font-size: var(--kv-type-subtitle);
+  }
+  .year-card b,
+  .year-field,
+  .year-label {
+    font-size: var(--kv-type-caption);
+  }
+  .year-card button {
+    gap: 0.7em;
+  }
+}
+
+.game-stage:has(.years) {
+  overflow: clip;
+}
+.years .year-field {
+  font-size: var(--kv-type-body);
+}
+.year-grid {
+  min-width: 0;
+}
+@media (width < 1200px) {
+  .years .year-field {
+    font-size: var(--kv-type-caption);
+  }
+}
+
+.year-chart .year-label {
+  position: relative;
+  z-index: 2;
+}
+.year-heading input:focus-visible {
+  outline: 2px solid var(--kv-focus);
+}
+@media (width >= 1200px) {
+  .game-stage .years h2 {
+    font-size: var(--kv-type-reading);
+  }
+  .year-card button {
+    gap: 1.2em;
+  }
+  .year-chart .year-field {
+    font-size: var(--kv-type-body);
+  }
+}
+@media (width < 900px) {
+  .game-stage .years .game-entry {
+    min-height: 64px;
+  }
+  .years .year-chart {
+    gap: 0.2em;
+  }
+  .year-grid .future-hint {
+    z-index: 2;
+  }
+}
+
+.year-label[data-gold='true'] {
+  border-color: var(--kv-focus);
+}
+.year-label[data-gold='true'] b {
+  color: var(--kv-focus);
+}
+.year-heading .year-name,
+.year-heading input {
+  min-width: 0;
+  width: auto;
+  field-sizing: content;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: bold;
+}
+.year-heading .year-name {
+  display: block;
+}
+.year-heading .year-pencil {
+  background: transparent;
+  border: 0;
+  color: var(--kv-muted);
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  width: 44px;
+  font-size: var(--kv-type-title);
+}
+.years .year-enter {
+  min-height: 44px;
+  color: var(--kv-muted);
+}
+.year-card input {
+  z-index: 1;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  left: 0.3em;
+  top: 0.5em;
+  margin: 0;
+}
+.year-card input:before {
+  content: '';
+  border: 2px solid var(--edge);
+  background: var(--glass);
+  border-radius: 0.32em;
+  width: 1.35em;
+  height: 1.35em;
+}
+.year-card input:checked:before {
+  content: '✓';
+  text-align: center;
+  font-weight: bold;
+  background: var(--kv-accent);
+  color: var(--glass);
+  border-color: var(--kv-accent);
+}
+.year-card i {
+  display: flex;
+  gap: 0.45em;
+  letter-spacing: normal;
+}
+.year-card i span {
+  display: inline;
+}
+.year-card i em {
+  color: var(--kv-muted);
+}
+.years .rival-score {
+  flex-wrap: nowrap;
+  gap: 1em;
+}
+.years .rival-score span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.35em;
+}
+.years .rival-score b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.years .rival-key {
+  font-size: var(--kv-type-body);
+  gap: 0.4em;
+}
+.years .rival-key b {
+  font-size: var(--kv-type-subtitle);
+}
+@media (width < 1200px) {
+  .year-chart {
+    --drop: 4.1rem;
+  }
+  .year-card button > span:first-child {
+    padding-left: 2.5em;
+  }
+  .year-card input {
+    top: 0.12em;
+  }
+}
+@media (width < 1350px) {
+  .years .rival-key {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .years .rival-key span {
+    white-space: nowrap;
+  }
+}
+@media (width < 900px) {
+  .year-chart {
+    --drop: 1.85rem;
+  }
+  .year-grid .future-hint {
+    top: calc(100% + 0.2rem);
+    font-size: var(--kv-type-caption);
+  }
+  .years .year-label {
+    align-items: center;
+    padding: 0.5em 0.35em;
+  }
+  .years .game-entry {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    flex: none;
+  }
+}
+@media (width < 900px) and (height <= 730px) {
+  .kv-page-content.game-stage:has(.future.years[data-phase]) {
+    grid-template-rows: 20svh 0 minmax(0, 1fr);
+  }
+}
+@media (width < 900px) and (height <= 780px) {
+  .game-stage .game-panel.years {
+    gap: 0.22em;
+    padding: 0.5em;
+  }
+  .game-stage .years .game-entry {
+    min-height: 52px;
+  }
+  .game-stage .years h2 {
+    font-size: var(--kv-type-subtitle);
+  }
+  .year-chart .year-field {
+    grid-template-columns: 15% 70% 15%;
+  }
+  .year-chart:has(> small) .year-field {
+    grid-template-columns: 18% 64% 18%;
+  }
+}
+
+.year-card input:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.years form input::placeholder {
+  color: var(--kv-muted);
+  opacity: 1;
+}
+.years .rival-score strong {
+  flex: none;
+  white-space: nowrap;
+}
+.year-label strong[title] {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (width >= 900px) and (height <= 850px) {
+  .game-stage .game-panel.years {
+    padding-block: 0.8em;
+    gap: 0.45em;
+  }
+  .game-stage .years h2 {
+    font-size: var(--kv-type-brand);
+  }
+  .game-stage .years .game-entry {
+    min-height: 3.2em;
+  }
+  .year-label {
+    margin-top: 0.2em;
+    width: 100%;
+    font-size: var(--kv-type-body);
+  }
+  .year-chart {
+    gap: 0.35em;
+    --drop: 3rem;
+    width: 100%;
+    max-width: 64vh;
+    align-self: center;
+  }
+  .year-grid .future-hint {
+    top: calc(100% + 0.25rem);
+  }
+}
+
+@media (width < 900px) and (height <= 780px) {
+  .kv-page-content.game-stage:has(.future.years .outcome) {
+    grid-template-rows: 9svh 0 minmax(0, 1fr);
+  }
+}
+@media (width >= 900px) and (height <= 750px) {
+  .game-stage .years:has(.outcome) {
+    gap: 0.25em;
+    padding-block: 0.5em;
+  }
+  .years .outcome + .year-chart {
+    max-width: 57svh;
+  }
+}

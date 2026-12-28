@@ -1,0 +1,32 @@
+{
+  "uid": "rival", "title": "Rival", "schemaVersion": 41, "refresh": "10s",
+  "time": {"from": "now-15m", "to": "now"},
+  "templating": {"list": [
+    {"name": "traceId", "label": "Run", "type": "query", "refresh": 2, "sort": 0,
+     "datasource": {"type": "grafana-postgresql-datasource", "uid": "runs"},
+     "query": "SELECT __text, __value FROM (SELECT to_char(submitted_at, 'HH24:MI:SS \"UTC\"') AS __text, split_part(traceparent, '-', 2) AS __value, submitted_at AS at FROM rival_run JOIN run_record USING (run_id) WHERE traceparent IS NOT NULL AND submitted_at >= now() - interval '1 hour' UNION ALL SELECT 'none yet', '{ name = \"none\" }', '-infinity') runs ORDER BY at DESC, __value DESC LIMIT 20"}]},
+  "panels": [
+    {"id": 2, "type": "text", "title": "",
+     "gridPos": {"x": 0, "y": 0, "w": 24, "h": 2},
+     "options": {"mode": "markdown", "content":
+       "Challenge the rival in the game or use the curl command under “Submit a game” in docs/api.md. Its trace opens here. Reload the page for the newest run."}},
+    {"id": 1, "type": "traces", "title": "Rival trace",
+     "fieldConfig": {"defaults": {"noValue": "Submit a rival game, then refresh this page."}, "overrides": []},
+     "gridPos": {"x": 0, "y": 2, "w": 24, "h": 22},
+     "datasource": {"type": "tempo", "uid": "tempo"},
+     "targets": [{"refId": "A", "queryType": "traceql", "query": "${traceId}"}]},
+    {"id": 3, "type": "timeseries", "title": "Portions computed, per worker",
+     "gridPos": {"x": 0, "y": 24, "w": 12, "h": 7},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"refId": "A", "legendFormat": "{{instance}}", "expr":
+       "sum by (instance) (spring_kafka_listener_milliseconds_count{job=\"rival-worker\"})"}]},
+    {"id": 5, "type": "timeseries", "title": "Portions waiting in Kafka",
+     "description": "Current lag appears after Kafka partition metrics register. The peak shows the largest recent lag on any worker consumer.",
+     "gridPos": {"x": 12, "y": 24, "w": 12, "h": 7},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"refId": "B", "legendFormat": "Recent peak on one consumer", "expr":
+       "max(kafka_consumer_fetch_manager_records_lag_max{job=\"rival-worker\"})"},
+       {"refId": "A", "legendFormat": "Waiting across all partitions", "expr":
+       "sum(kafka_consumer_fetch_manager_records_lag{job=\"rival-worker\"})"}]}
+  ]
+}

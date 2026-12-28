@@ -1,0 +1,160 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.oven-tag {
+  top: 18%;
+  left: 34%;
+  width: 13em;
+}
+.bakery-bottom {
+  position: absolute;
+  bottom: 2.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4cqw;
+  font-size: var(--kv-type-subtitle);
+}
+.bakery-bottom .vans-tag {
+  position: relative;
+  transform: none;
+  width: 14em;
+}
+.vans-tag:after {
+  top: auto;
+  bottom: 100%;
+  transform: translateX(-50%) rotate(180deg);
+}
+.bakery-meter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0.75em 1em;
+  width: 22em;
+  border: 1px solid var(--edge);
+  background: var(--kv-background);
+  border-radius: 0.6em;
+  font-weight: 600;
+  white-space: nowrap;
+  gap: 0.28em;
+}
+.bakery-meter strong {
+  color: var(--kv-accent);
+  margin-left: auto;
+  font-size: var(--kv-type-title);
+  font-weight: 800;
+}
+.bakery-scale {
+  margin-top: 0.4em;
+  position: relative;
+  width: 100%;
+  height: 0.5em;
+  border-radius: 1em;
+  background: var(--kv-line);
+}
+.bakery-scale > div,
+.bakery-scale > div > div {
+  background: var(--kv-accent);
+  height: 100%;
+  border-radius: inherit;
+}
+.bakery-scale > div > div {
+  background: var(--kv-focus);
+}
+[data-over='true'] .bakery-scale div {
+  background: var(--kv-error);
+}
+.bakery-scale span {
+  position: absolute;
+  top: -50%;
+  height: 200%;
+  width: 0.2em;
+  background: var(--kv-ink);
+  transform: translateX(-50%);
+}
+@container (width<830px) or (height<730px) {
+  .bakery-bottom,
+  .bakery-view .case-tag,
+  .bakery-meter strong {
+    font-size: var(--kv-type-body);
+  }
+  .bakery-bottom {
+    gap: 1em;
+  }
+  .bakery-meter {
+    width: 20em;
+  }
+}
+@container (width<590px) or (height<460px) {
+  .bakery-view .case-tag,
+  .bakery-view .case-trouble,
+  .bakery-meter strong,
+  .bakery-bottom {
+    font-size: var(--kv-type-caption);
+  }
+  .bakery-bottom {
+    width: 94%;
+    gap: 0.3em;
+    bottom: 2%;
+  }
+  .bakery-meter {
+    flex: 1;
+    padding: 0.55em;
+    flex-wrap: nowrap;
+  }
+  .bakery-meter b,
+  .bakery-view[data-mode='plan'] .case-tag {
+    display: none;
+  }
+  .bakery-scale {
+    flex: 1;
+    margin: 0 0.5em;
+  }
+  .bakery-meter strong {
+    margin: 0 0.25em;
+  }
+  .bakery-bottom .vans-tag {
+    width: 12em;
+  }
+  .vans-tag:after,
+  .oven-tag:after {
+    display: none;
+  }
+  .oven-tag {
+    left: 27%;
+    top: 9%;
+  }
+}
+@container (width < 590px) {
+  .bakery-view:not([data-mode='plan']) .bakery-meter {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    row-gap: 0;
+  }
+  .bakery-view:not([data-mode='plan']) .bakery-scale {
+    grid-column: 1 / -1;
+    margin: 0.35em 0.1em 0;
+  }
+  .bakery-view:not([data-mode='plan']) .bakery-meter strong {
+    margin-left: auto;
+  }
+}
+
+@container (width < 370px) {
+  [data-clock='12'] .bakery-bottom .vans-tag {
+    width: 13em;
+    padding-inline: 0.5em;
+    flex: none;
+  }
+  [data-clock='12'] .bakery-view:not([data-mode='plan']) .bakery-meter {
+    grid-template-columns: auto 1fr;
+    width: auto;
+    padding: 0.3em;
+  }
+  [data-clock='12'] .bakery-meter strong {
+    grid-column: 1 / -1;
+  }
+}

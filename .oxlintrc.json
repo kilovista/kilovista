@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error"
+  },
+  "plugins": ["import", "jsx-a11y", "react", "typescript", "vitest"],
+  "rules": {
+    "curly": ["error", "all"],
+    "jsx-a11y/aria-role": "error",
+    "typescript/no-floating-promises": "error"
+  }
+}

@@ -1,0 +1,31 @@
+version = 1
+
+[[annotations]]
+path = ["**/*.json", "**/*.lockfile", "pnpm-lock.yaml"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Kilovista contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["apps/web/public/favicon.ico", "apps/web/public/apple-touch-icon.png", "apps/web/public/icon-192.png", "apps/web/public/icon-512.png", "apps/web/public/site.webmanifest", "apps/web/public/welcome-0.webp", "apps/web/public/welcome-1.webp", "apps/web/public/welcome-2.webp"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Kilovista contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["gradlew", "gradlew.bat", "gradle/wrapper/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2015 the original authors"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["docs/images/*.webp", "docs/images/*.jpg", "docs/images/avatar.png"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Kilovista contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = ["validation/cases/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Kilovista contributors"
+SPDX-License-Identifier = "CC0-1.0"

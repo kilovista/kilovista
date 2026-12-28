@@ -1,0 +1,9 @@
+{
+  "app": { "documentTitle": "Kilovista · Riverside", "opening": "Opening Kilovista…" },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "regional": { "currency": "Currency", "clock": "Clock", "units": "Units and grid" },
+    "note": "Riverside prices, not an exchange rate."
+  }
+}

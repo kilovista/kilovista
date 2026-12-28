@@ -1,0 +1,169 @@
+{
+  "comparison": {
+    "zenithAbsoluteDegrees": 1e-06,
+    "azimuthAbsoluteDegrees": 1e-06
+  },
+  "cases": [
+    {
+      "id": "nrel-appendix-input",
+      "instant": "2003-10-17T19:30:30Z",
+      "latitudeDegrees": 39.742476,
+      "longitudeDegrees": -105.1786,
+      "altitudeM": 1830.14,
+      "deltaTSeconds": 67,
+      "zenithDegrees": 50.127954096160074,
+      "azimuthDegrees": 194.34024051024002
+    },
+    {
+      "id": "warsaw-summer",
+      "instant": "2026-06-21T10:00:00Z",
+      "latitudeDegrees": 52.2297,
+      "longitudeDegrees": 21.0122,
+      "altitudeM": 100,
+      "deltaTSeconds": 75,
+      "zenithDegrees": 29.685208099244022,
+      "azimuthDegrees": 162.31419674527342
+    },
+    {
+      "id": "warsaw-winter",
+      "instant": "2026-12-21T11:00:00Z",
+      "latitudeDegrees": 52.2297,
+      "longitudeDegrees": 21.0122,
+      "altitudeM": 100,
+      "deltaTSeconds": 75,
+      "zenithDegrees": 75.88249950444953,
+      "azimuthDegrees": 186.14923002297238
+    },
+    {
+      "id": "sydney-summer",
+      "instant": "2026-12-21T02:00:00Z",
+      "latitudeDegrees": -33.8688,
+      "longitudeDegrees": 151.2093,
+      "altitudeM": 58,
+      "deltaTSeconds": 75,
+      "zenithDegrees": 10.545342784696032,
+      "azimuthDegrees": 351.22006576736953
+    },
+    {
+      "id": "sydney-winter",
+      "instant": "2026-06-21T02:00:00Z",
+      "latitudeDegrees": -33.8688,
+      "longitudeDegrees": 151.2093,
+      "altitudeM": 58,
+      "deltaTSeconds": 75,
+      "zenithDegrees": 57.31332012451207,
+      "azimuthDegrees": 359.15224322528155
+    },
+    {
+      "id": "date-before-midnight",
+      "instant": "2026-03-20T23:59:59.500Z",
+      "latitudeDegrees": 0,
+      "longitudeDegrees": 179.9,
+      "altitudeM": 0,
+      "deltaTSeconds": 75,
+      "zenithDegrees": 1.9305001041249454,
+      "azimuthDegrees": 85.47458774377924
+    },
+    {
+      "id": "date-after-midnight",
+      "instant": "2026-03-21T00:00:00.500Z",
+      "latitudeDegrees": 0,
+      "longitudeDegrees": 179.9,
+      "altitudeM": 0,
+      "deltaTSeconds": 75,
+      "zenithDegrees": 1.9263456421867318,
+      "azimuthDegrees": 85.46467473239568
+    },
+    {
+      "id": "polar-day",
+      "instant": "2026-06-21T00:00:00Z",
+      "latitudeDegrees": 78.2232,
+      "longitudeDegrees": 15.6469,
+      "altitudeM": 28,
+      "deltaTSeconds": 75,
+      "zenithDegrees": 77.95707429949951,
+      "azimuthDegrees": 14.25781226898448
+    },
+    {
+      "id": "polar-night",
+      "instant": "2026-12-21T12:00:00Z",
+      "latitudeDegrees": 78.2232,
+      "longitudeDegrees": 15.6469,
+      "altitudeM": 28,
+      "deltaTSeconds": 75,
+      "zenithDegrees": 102.09419308114539,
+      "azimuthDegrees": 195.11110910337996
+    },
+    {
+      "id": "south-polar-day",
+      "instant": "2026-12-21T12:00:00Z",
+      "latitudeDegrees": -89,
+      "longitudeDegrees": 0,
+      "altitudeM": 0,
+      "deltaTSeconds": 75,
+      "zenithDegrees": 65.56536294012264,
+      "azimuthDegrees": 359.51245419258
+    },
+    {
+      "id": "year-2000",
+      "instant": "2000-01-01T00:00:00Z",
+      "latitudeDegrees": 0,
+      "longitudeDegrees": 0,
+      "altitudeM": 0,
+      "deltaTSeconds": 64,
+      "zenithDegrees": 156.91791289945743,
+      "azimuthDegrees": 181.78778099281553
+    },
+    {
+      "id": "year-2100",
+      "instant": "2100-12-31T23:59:59.500Z",
+      "latitudeDegrees": 0,
+      "longitudeDegrees": 0,
+      "altitudeM": 0,
+      "deltaTSeconds": 300,
+      "zenithDegrees": 156.96504029294405,
+      "azimuthDegrees": 181.82402768951144
+    },
+    {
+      "id": "year-2005-fixed-delta-t",
+      "instant": "2005-01-01T12:00:00Z",
+      "latitudeDegrees": 45,
+      "longitudeDegrees": 0,
+      "altitudeM": 0,
+      "deltaTSeconds": 65,
+      "zenithDegrees": 67.97784325454741,
+      "azimuthDegrees": 179.09034903723978
+    },
+    {
+      "id": "year-2050-fixed-delta-t",
+      "instant": "2050-01-01T12:00:00Z",
+      "latitudeDegrees": 45,
+      "longitudeDegrees": 0,
+      "altitudeM": 0,
+      "deltaTSeconds": 94,
+      "zenithDegrees": 67.96147054089286,
+      "azimuthDegrees": 179.10758953438608
+    },
+    {
+      "id": "north-pole",
+      "instant": "2026-06-21T12:00:00Z",
+      "latitudeDegrees": 90,
+      "longitudeDegrees": 0,
+      "altitudeM": 9000,
+      "deltaTSeconds": 0,
+      "zenithDegrees": 66.56432063780086,
+      "azimuthDegrees": 179.54648433399518
+    },
+    {
+      "id": "south-pole",
+      "instant": "2026-06-21T12:00:00Z",
+      "latitudeDegrees": -90,
+      "longitudeDegrees": -180,
+      "altitudeM": -500,
+      "deltaTSeconds": 300,
+      "zenithDegrees": 113.44007476660188,
+      "azimuthDegrees": 180.4571275740472
+    }
+  ],
+  "license": "CC0-1.0"
+}

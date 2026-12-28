@@ -1,0 +1,10 @@
+{
+  "allowlist": {
+    "validation/openapi/1.0.0/openapi.json": {
+      "lines": 2122,
+      "reason": "The OpenAPI contract is maintained as one document."
+    }
+  },
+  "perFileLines": 2000,
+  "totalLines": 8446
+}

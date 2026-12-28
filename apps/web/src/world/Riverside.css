@@ -1,0 +1,249 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.world-page:has(.riverside-stage) {
+  --edge: color-mix(in srgb, var(--kv-muted) 50%, var(--kv-line));
+  --glass: color-mix(in srgb, var(--kv-background) 96%, transparent);
+}
+.game-news {
+  display: flex;
+  align-items: center;
+  gap: var(--kv-space-2);
+}
+.game-news,
+.riverside-stage .world-timeline {
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: var(--kv-space-3);
+  z-index: 1;
+  margin: var(--kv-space-3);
+}
+.game-news {
+  grid-area: scene;
+  place-self: start;
+  font-weight: 700;
+  font-size: var(--kv-type-body);
+  padding: 0.55em 0.85em;
+  pointer-events: none;
+}
+.game-news .ui-icon {
+  color: inherit;
+  width: 1.55em;
+  height: 1.55em;
+}
+.riverside-stage .district-tag {
+  background: var(--glass);
+  border: 2px solid var(--world-loading);
+  padding: 0.3em 0.55em;
+  font-size: var(--kv-type-caption);
+  cursor: default;
+  min-height: 0;
+  font-weight: 700;
+}
+.riverside-stage .district-tag:after {
+  content: '';
+  position: absolute;
+  left: 45%;
+  top: 100%;
+  border: solid transparent;
+  border-width: 0.8em 0.4em 0;
+  border-top-color: var(--world-loading);
+}
+.riverside-stage .district-tag small,
+.game-locked .world-play {
+  display: none;
+}
+.riverside-stage .district-tag .ui-icon,
+.game-panel strong .ui-icon {
+  width: 1em;
+  height: 1em;
+  color: inherit;
+  vertical-align: middle;
+}
+.riverside-stage .world-timeline {
+  display: flex;
+  padding: 0.5rem 0.85rem;
+}
+.riverside-stage .world-time-track {
+  flex: 1;
+  min-width: 0;
+  order: 2;
+}
+.riverside-stage .world-time {
+  font-size: var(--kv-type-title);
+}
+.riverside-stage .world-play {
+  min-inline-size: 44px;
+  padding: 0;
+  gap: 0;
+}
+.riverside-stage .district-map .district-tag[data-site='C'] {
+  top: 14%;
+}
+.riverside-stage .district-map .district-tag .ui-icon {
+  display: inline-block;
+  width: 1em;
+}
+.riverside-stage .district-tag[data-tone='high'] {
+  border-style: dashed;
+}
+.riverside-stage .game-peaks > [data-tone='high'] {
+  border-style: dashed;
+  border-color: var(--world-loading);
+}
+.game-peaks,
+.game-shop [role='tabpanel'],
+.game-days,
+.game-rounds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5em;
+}
+.game-peaks div,
+.world-grid .world-peak,
+.game-shop [role='tabpanel'] button,
+.game-star,
+.game-rounds b,
+.game-days b,
+.game-moment,
+.game-chart,
+.game-worst {
+  background: linear-gradient(120deg, var(--kv-panel), var(--kv-raised));
+  border: 1px solid var(--edge);
+  border-radius: 0.7em;
+  padding: 0.55em 0.8em;
+}
+.game-peaks div {
+  font-weight: 700;
+  padding: 0.35em 1em;
+}
+.game-peaks strong {
+  display: block;
+  color: var(--world-loading);
+  font-size: var(--kv-type-title);
+  line-height: 1.05;
+}
+.riverside-stage .district-projection .district-tag {
+  font-size: var(--kv-type-body);
+  transform: translate(-50%, calc(-100% - 1.1em));
+  text-align: center;
+  border-style: solid;
+  border-radius: 0.6em;
+}
+.riverside-stage .district-projection .district-tag:after {
+  border-width: 1.2em 0.56em 0;
+  transform: skewX(-19deg);
+}
+.game-homes {
+  display: block;
+  font-size: var(--kv-type-caption);
+  color: var(--kv-muted);
+}
+.riverside-stage .district-projection [data-site='station'] {
+  margin-left: 0.6em;
+}
+.riverside-stage .district-tag[data-tone='overload'] {
+  background: color-mix(in srgb, var(--kv-error) 27%, var(--kv-background));
+}
+
+@media (width < 900px) {
+  .riverside-stage .district-tag > span:first-child {
+    display: none;
+  }
+  .riverside-stage .district-map .district-tag[data-site='C'] {
+    top: 20%;
+  }
+  .riverside-stage .district-tag small {
+    display: inline;
+    font-size: inherit;
+  }
+  .riverside-stage .district-tag {
+    padding: 0.2em 0.35em;
+  }
+  .game-news {
+    font-size: var(--kv-type-caption);
+    margin: 0.4em;
+    padding: 0.35em 0.6em;
+  }
+  .riverside-stage .world-timeline {
+    margin: 0;
+    padding: 0 0.5em;
+    gap: 0.45em;
+    border-radius: 0;
+  }
+  .riverside-stage .world-time {
+    font-size: var(--kv-type-body);
+    order: 3;
+  }
+  .riverside-stage .game-ticks {
+    font-size: var(--kv-type-caption);
+  }
+}
+@media (width < 900px) {
+  .riverside-stage .district-projection .district-tag {
+    font-size: var(--kv-type-caption);
+    transform: translate(-50%, calc(-100% - 0.45em));
+  }
+  .riverside-stage .district-projection .district-tag:after {
+    border-width: 0.6em 0.3em 0;
+  }
+  .riverside-stage .game-homes {
+    display: none;
+  }
+}
+
+@media (width >= 1350px) {
+  .riverside-stage .district-projection .district-tag {
+    font-size: var(--kv-type-subtitle);
+  }
+  .riverside-stage .game-homes,
+  .game-ticks {
+    font-size: var(--kv-type-body);
+  }
+  .riverside-stage .world-time {
+    font-size: var(--kv-type-brand);
+  }
+}
+@media (width >= 1400px) and (height >= 900px) {
+  .game-peaks strong {
+    font-size: var(--kv-type-reading);
+  }
+}
+
+/* Badges sit on the frame, outside the name and the numeric track. */
+.district-tag strong > .ui-icon,
+.tutorial-stage .district-tag > .ui-icon,
+.district-tag :is(.live-export, .live-warning) {
+  position: absolute;
+  right: -0.25em;
+  top: -0.45em;
+  background: var(--kv-background);
+  border-radius: 50%;
+  color: var(--world-loading);
+  line-height: 1;
+}
+.district-tag .live-export {
+  left: -0.25em;
+  right: auto;
+}
+.riverside-stage .district-tag[data-site] strong {
+  font-weight: 600;
+}
+@media (width >= 900px) {
+  .game-stage .district-projection [data-site='station'] {
+    margin-left: 2em;
+  }
+  .game-stage .district-projection [data-site='station']::after {
+    left: calc(50% - 2.5em);
+  }
+  .game-stage .district-projection [data-site='B'] {
+    margin-left: -1em;
+  }
+}
+@media (width < 900px) {
+  .riverside-stage .district-projection [data-site='station'] {
+    margin-left: 1em;
+  }
+}

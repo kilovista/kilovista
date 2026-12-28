@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: 2026 Kilovista contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# Runs the published images. In a clone, Compose also reads compose.override.yaml,
+# which builds them from source.
+name: kilovista
+
+services:
+  database:
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    environment:
+      POSTGRES_DB: kilovista
+      # This known credential only opens a database that other computers cannot reach.
+      POSTGRES_PASSWORD: kilovista-local
+      POSTGRES_USER: kilovista
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kilovista -d kilovista"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    volumes:
+      - database:/var/lib/postgresql
+
+  server:
+    image: ghcr.io/kilovista/kilovista/server:latest
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      KILOVISTA_RETENTION_ENABLED: ${KILOVISTA_RETENTION_ENABLED:-true}
+      KILOVISTA_RETENTION_MAX_AGE: ${KILOVISTA_RETENTION_MAX_AGE:-P2D}
+      KILOVISTA_RETENTION_MAX_RUNS: ${KILOVISTA_RETENTION_MAX_RUNS:-100}
+      KILOVISTA_RETENTION_MIN_AGE: ${KILOVISTA_RETENTION_MIN_AGE:-PT1H}
+      KILOVISTA_RETENTION_INTERVAL: ${KILOVISTA_RETENTION_INTERVAL:-PT1H}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: broker:9092
+      SPRING_DATASOURCE_PASSWORD: kilovista-local
+      SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/kilovista
+      SPRING_DATASOURCE_USERNAME: kilovista
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - --quiet
+        - --tries=1
+        - --spider
+        - http://127.0.0.1:8080/actuator/health/readiness
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  broker:
+    profiles: [rival]
+    image: apache/kafka:4.1.1@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40
+    environment:
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://broker:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_NUM_PARTITIONS: 4
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  worker:
+    profiles: [rival]
+    image: ghcr.io/kilovista/kilovista/worker:latest
+    depends_on: [broker]
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: broker:9092
+      JAVA_TOOL_OPTIONS: -Xmx256m
+
+  web:
+    image: ghcr.io/kilovista/kilovista/web:latest
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${KILOVISTA_WEB_PORT:-4183}:8080"
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - --quiet
+        - --tries=1
+        - --spider
+        - http://127.0.0.1:8080/healthz
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  database:

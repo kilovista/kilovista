@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/kilovista/kilovista/main/validation/schema/result/1.0.0/progress-event.schema.json",
+  "title": "Kilovista progress event 1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind", "eventId", "runId", "status",
+    "terminal", "progress", "resetReason"
+  ],
+  "properties": {
+    "kind": { "enum": ["snapshot", "reset"] },
+    "eventId": { "$ref": "common.defs.json#/$defs/nonNegativeInteger" },
+    "runId": { "$ref": "common.defs.json#/$defs/uuidV7" },
+    "status": { "enum": ["queued", "running", "completed", "cancelled", "failed"] },
+    "terminal": { "type": "boolean" },
+    "progress": {
+      "oneOf": [
+        { "$ref": "#/$defs/progress" },
+        { "type": "null" }
+      ]
+    },
+    "resetReason": {
+      "oneOf": [
+        { "$ref": "common.defs.json#/$defs/stableCode" },
+        { "type": "null" }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "type": "object",
+        "properties": { "kind": { "const": "snapshot" } }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "progress": { "$ref": "#/$defs/progress" },
+          "resetReason": { "type": "null" }
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "progress": { "type": "null" },
+          "resetReason": { "$ref": "common.defs.json#/$defs/stableCode" }
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "properties": {
+          "status": { "enum": ["completed", "cancelled", "failed"] }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": { "terminal": { "const": true } }
+      },
+      "else": {
+        "type": "object",
+        "properties": { "terminal": { "const": false } }
+      }
+    }
+  ],
+  "$defs": {
+    "progress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "completedUnits", "totalUnits", "parameters"
+      ],
+      "properties": {
+        "completedUnits": { "$ref": "common.defs.json#/$defs/nonNegativeInteger" },
+        "totalUnits": { "$ref": "common.defs.json#/$defs/nonNegativeInteger" },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["round", "plansStart", "plansLeft", "bestSafe", "bestDays"],
+          "properties": {
+            "round": { "type": "integer" },
+            "plansStart": { "type": "integer" },
+            "plansLeft": { "type": "integer" },
+            "bestSafe": { "type": "integer" },
+            "bestDays": { "type": "integer" }
+          }
+        }
+      }
+    }
+  }
+}

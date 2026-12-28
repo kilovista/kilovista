@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Kilovista contributors
+# SPDX-License-Identifier: Apache-2.0
+
+apiVersion: 1
+datasources:
+  - {name: Tempo, type: tempo, uid: tempo, url: "http://tempo:3200", isDefault: true}
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus
+    url: http://prometheus:9090
+    jsonData: {timeInterval: 5s}
+  - name: Rival runs
+    type: grafana-postgresql-datasource
+    uid: runs
+    url: database:5432
+    user: kilovista
+    secureJsonData: {password: kilovista-local}
+    jsonData: {database: kilovista, sslmode: disable, postgresVersion: 1800}

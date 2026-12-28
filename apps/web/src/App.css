@@ -1,0 +1,65 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+:root {
+  --kv-input-radius: 0.5rem;
+  color: var(--kv-ink);
+  background: var(--kv-background);
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  border: 1px solid var(--color-energy-grid);
+  border-radius: 0.65rem;
+  background: var(--color-energy-grid);
+  color: var(--kv-on-accent);
+  cursor: pointer;
+  font-weight: 700;
+  padding: 0.8rem 1.2rem;
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-selection-focus);
+  outline-offset: 3px;
+}
+
+.ui-icon {
+  flex: 0 0 auto;
+  height: 1.65rem;
+  width: 1.65rem;
+}
+h1 {
+  font-size: var(--kv-type-title);
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+  margin: 0 0 1rem;
+}
+p {
+  color: var(--color-muted);
+  line-height: 1.5;
+}
+input {
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: var(--kv-input-radius);
+  box-sizing: border-box;
+  color: var(--kv-ink);
+  min-width: 0;
+  padding: 0.8rem;
+  width: 100%;
+}

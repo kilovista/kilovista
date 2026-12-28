@@ -1,0 +1,9 @@
+{
+  "app": { "documentTitle": "Kilovista · Riverside", "opening": "Otwieranie Kilovisty…" },
+  "settings": {
+    "title": "Ustawienia",
+    "language": "Język",
+    "regional": { "currency": "Waluta", "clock": "Zegar", "units": "Jednostki i sieć" },
+    "note": "To ceny w Riverside, nie kurs wymiany."
+  }
+}

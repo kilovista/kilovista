@@ -1,0 +1,2092 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Kilovista API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/cases": {
+      "get": {
+        "operationId": "listCases",
+        "responses": {
+          "200": {
+            "description": "Resident case ids.",
+            "content": {
+              "application/json": { "schema": { "type": "array", "items": { "type": "string" } } }
+            }
+          },
+          "304": { "description": "ETag matched." }
+        }
+      }
+    },
+    "/api/v1/cases/{id}": {
+      "get": {
+        "operationId": "getCase",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "All choices and replays, with exclusive endStep.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CaseReplay" } }
+            }
+          },
+          "304": { "description": "ETag matched." },
+          "404": {
+            "description": "Unknown case.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/CaseError" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/campaign/rivals": {
+      "post": {
+        "operationId": "submitRival",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Installed items, night and timers in autumn to summer order, then the finale.",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RivalRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted or previously submitted.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RivalAccepted" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid game or key.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RivalError" }
+              }
+            }
+          },
+          "409": {
+            "description": "Key already used for a different game."
+          }
+        }
+      }
+    },
+    "/api/v1/campaign/rivals/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getRival",
+        "responses": {
+          "200": {
+            "description": "Durable rival state.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RivalStatus" }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired rival."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelRival",
+        "responses": {
+          "200": {
+            "description": "Durable rival state.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RivalStatus" }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired rival."
+          }
+        }
+      }
+    },
+    "/api/v1/campaign/rivals/{id}/progress": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "streamRivalProgress",
+        "summary": "Replay rival progress. Units count committed portions in the current round.",
+        "parameters": [
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Run UUIDv7 followed by ':' and numeric event ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SSE snapshot or reset frames; heartbeat comments are allowed.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-cache"
+                }
+              }
+            },
+            "content": {
+              "text/event-stream": {
+                "schema": { "type": "string" },
+                "x-sse-events": {
+                  "snapshot": { "$ref": "#/components/schemas/ProgressEvent" },
+                  "reset": { "$ref": "#/components/schemas/ProgressEvent" }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed cursor or run ID."
+          },
+          "404": {
+            "description": "Unknown run."
+          }
+        }
+      }
+    },
+    "/api/v1/campaign/tutorial": {
+      "get": {
+        "operationId": "getCampaignTutorial",
+        "responses": {
+          "200": {
+            "description": "All tutorial starts in chronological order.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CampaignTutorial" }
+              }
+            }
+          },
+          "304": { "description": "ETag matched." }
+        }
+      }
+    },
+    "/api/v1/campaign/rules": {
+      "get": {
+        "operationId": "getCampaignRules",
+        "responses": {
+          "200": {
+            "description": "Rules in campaign order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRules"
+                }
+              }
+            }
+          },
+          "304": { "description": "ETag matched." }
+        }
+      }
+    },
+    "/api/v1/campaign/plans/{plan}": {
+      "get": {
+        "operationId": "getCampaignPlan",
+        "responses": {
+          "200": {
+            "description": "Forecast followed by three draws.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CampaignPlan" }
+              }
+            }
+          },
+          "304": { "description": "ETag matched." },
+          "400": {
+            "description": "Invalid settings or duplicate item.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CampaignError" }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "plan",
+            "in": "path",
+            "required": true,
+            "description": "Season, half/full, sync/spread and optional distinct items, joined by hyphens.",
+            "example": "AUTUMN-half-spread-CA-BB",
+            "schema": { "type": "string" }
+          }
+        ]
+      }
+    },
+    "/api/v1/world/days/{selection}": {
+      "get": {
+        "operationId": "getWorldDay",
+        "responses": {
+          "200": {
+            "description": "Seed 2026. 96 quarter-hours from noon. Whole watts and Wh, four decimal loading ratios.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorldDay" }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": { "type": "string" }
+              },
+              "Cache-Control": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "304": { "description": "ETag matched." },
+          "400": {
+            "description": "Invalid day selection.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorldDayError" }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "selection",
+            "in": "path",
+            "required": true,
+            "description": "Night percent in steps of five, timer mode and battery percent in quarters.",
+            "example": "55-staggered-25",
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|5|[1-9][05]|100)-(synchronised|staggered|coordinated)-(0|25|50|75|100)$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/campaign/finales/{plan}": {
+      "get": {
+        "operationId": "getCampaignFinale",
+        "responses": {
+          "200": {
+            "description": "Plan, safety results and four forecasts.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FinaleSummary" }
+              }
+            }
+          },
+          "304": { "description": "ETag matched." },
+          "400": {
+            "description": "Invalid plan, unknown or duplicate item, spread with CA and CB, or day outside 1–1000.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CampaignError" }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "plan",
+            "in": "path",
+            "required": true,
+            "description": "Hyphen-separated half/full, sync/spread, then optional distinct items. Canonical order: CA CB BA BB BS TA TB IA IB TS WA WB.",
+            "example": "half-spread-CA-BB-TS-WA",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "description": "Stateless replay with the supplied trial seed. The server does not know the player's year or check credits."
+      }
+    },
+    "/api/v1/campaign/finales/{plan}/days/{number}": {
+      "get": {
+        "operationId": "getCampaignFinaleDay",
+        "responses": {
+          "200": {
+            "description": "One numbered day.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FinaleDay" }
+              }
+            }
+          },
+          "304": { "description": "ETag matched." },
+          "400": {
+            "description": "Invalid plan, unknown or duplicate item, spread with CA and CB, or day outside 1–1000.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CampaignError" }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "plan",
+            "in": "path",
+            "required": true,
+            "description": "Hyphen-separated half/full, sync/spread, then optional distinct items. Canonical order: CA CB BA BB BS TA TB IA IB TS WA WB.",
+            "example": "half-spread-CA-BB-TS-WA",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "description": "Stateless replay with the supplied trial seed. The server does not know the player's year or check credits."
+      }
+    },
+    "/api/v1/campaign/rivals/availability": {
+      "get": {
+        "operationId": "getRivalAvailability",
+        "responses": {
+          "200": {
+            "description": "Live consumer group membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "available"
+                  ],
+                  "properties": {
+                    "available": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/campaign/weather": {
+      "get": {
+        "operationId": "getCampaignWeather",
+        "parameters": [
+          {
+            "name": "seed",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Finale order, day 1 at index 0.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CampaignWeather" }
+              }
+            }
+          },
+          "304": { "description": "ETag matched." },
+          "400": {
+            "description": "Invalid seed.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CampaignError" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/campaign/rivals/advice": {
+      "post": {
+        "operationId": "getRivalAdvice",
+        "requestBody": {
+          "required": true,
+          "description": "Installed items, night and timers in autumn to summer order, then the finale.",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RivalRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Best affordable single finale change gaining more than five safe days, or null.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RivalAdvice" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid game.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RivalError" }
+              }
+            }
+          },
+          "503": {
+            "description": "Advice busy. Retry later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["code"],
+                  "properties": {
+                    "code": {
+                      "const": "campaign-advice-busy"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Money": {
+        "type": "number",
+        "description": "Amount in Riverside's price unit. The browser converts it to the player's currency."
+      },
+      "CaseReplay": {
+        "type": "object",
+        "required": ["id", "stepMinutes", "startStep", "endStep", "settings", "goals", "facts", "choices"],
+        "properties": {
+          "id": { "type": "string" },
+          "stepMinutes": { "const": 15 },
+          "startStep": { "type": "integer" },
+          "endStep": { "type": "integer" },
+          "settings": {
+            "type": "array", "minItems": 2, "maxItems": 2,
+            "items": { "$ref": "#/components/schemas/CaseSetting" }
+          },
+          "goals": {
+            "type": "array", "minItems": 3, "maxItems": 3,
+            "items": { "$ref": "#/components/schemas/CaseGoal" }
+          },
+          "facts": { "$ref": "#/components/schemas/CaseRows" },
+          "choices": { "type": "array", "items": { "$ref": "#/components/schemas/CaseChoice" } }
+        }
+      },
+      "CaseSetting": {
+        "type": "object", "required": ["key", "values"],
+        "properties": {
+          "key": { "type": "string" },
+          "values": {
+            "type": "array", "items": { "oneOf": [{ "type": "integer" }, { "type": "string" }] }
+          }
+        }
+      },
+      "CaseGoal": {
+        "type": "object", "required": ["key", "limit", "comparison"],
+        "properties": {
+          "key": { "type": "string" },
+          "limit": { "type": "number" },
+          "comparison": { "enum": ["<", "<=", ">="] }
+        }
+      },
+      "CaseRows": {
+        "type": "object",
+        "additionalProperties": { "type": "array", "items": { "type": "integer" } }
+      },
+      "CaseChoice": {
+        "type": "object", "required": ["positions", "scores", "series", "details", "year"],
+        "properties": {
+          "positions": {
+            "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 }
+          },
+          "scores": {
+            "type": "array", "minItems": 3, "maxItems": 3,
+            "items": { "$ref": "#/components/schemas/CaseScore" }
+          },
+          "series": { "$ref": "#/components/schemas/CaseRows" },
+          "details": { "type": "object", "additionalProperties": { "type": "integer" } },
+          "year": { "type": "string", "pattern": "^([RM]{365})?$" }
+        }
+      },
+      "CaseScore": {
+        "type": "object", "required": ["value", "earned", "cause"],
+        "properties": {
+          "value": { "type": "number" },
+          "earned": { "type": "boolean" },
+          "cause": { "oneOf": [{ "$ref": "#/components/schemas/CaseCause" }, { "type": "null" }] }
+        }
+      },
+      "CaseCause": {
+        "type": "object", "required": ["key", "step", "amount", "subject"],
+        "properties": {
+          "key": { "type": "string" },
+          "step": { "type": "integer" },
+          "amount": { "type": "number" },
+          "subject": { "type": "integer" }
+        }
+      },
+      "CaseError": {
+        "type": "object", "required": ["code"],
+        "properties": {
+          "code": { "const": "case-not-found" }
+        }
+      },
+      "CampaignSeason": {
+        "type": "string",
+        "enum": [
+          "AUTUMN",
+          "WINTER",
+          "SPRING",
+          "SUMMER"
+        ]
+      },
+      "CampaignItem": {
+        "type": "string",
+        "enum": [
+          "CA",
+          "CB",
+          "BA",
+          "BB",
+          "BS",
+          "TA",
+          "TB",
+          "IA",
+          "IB"
+        ]
+      },
+      "CampaignRound": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "season",
+          "income",
+          "start",
+          "cars",
+          "pumps",
+          "panels"
+        ],
+        "properties": {
+          "season": { "$ref": "#/components/schemas/CampaignSeason" },
+          "income": { "type": "integer" },
+          "start": { "type": "string" },
+          "cars": { "type": "number" },
+          "pumps": { "type": "number" },
+          "panels": { "type": "number" }
+        }
+      },
+      "CampaignRules": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "prices",
+          "reserve",
+          "spreadFee",
+          "reverseLimit",
+          "nightShares",
+          "timeZone",
+          "stepMinutes",
+          "draws",
+          "seasons",
+          "finale",
+          "version"
+        ],
+        "properties": {
+          "prices": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "CA",
+              "CB",
+              "BA",
+              "BB",
+              "BS",
+              "TA",
+              "TB",
+              "IA",
+              "IB"
+            ],
+            "properties": {
+              "CA": { "type": "integer" },
+              "CB": { "type": "integer" },
+              "BA": { "type": "integer" },
+              "BB": { "type": "integer" },
+              "BS": { "type": "integer" },
+              "TA": { "type": "integer" },
+              "TB": { "type": "integer" },
+              "IA": { "type": "integer" },
+              "IB": { "type": "integer" }
+            }
+          },
+          "reserve": { "type": "integer" },
+          "spreadFee": { "type": "integer" },
+          "reverseLimit": { "type": "number" },
+          "nightShares": {
+            "type": "array",
+            "items": { "type": "number" },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "timeZone": { "type": "string" },
+          "stepMinutes": { "type": "integer" },
+          "draws": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ordinary",
+                "cold-or-cloudy",
+                "sunny-long-trips"
+              ]
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "seasons": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/CampaignRound" },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "finale": { "$ref": "#/components/schemas/FinaleRules" },
+          "version": { "const": "1" }
+        }
+      },
+      "CampaignTutorial": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "houseIndex",
+          "start",
+          "timeZone",
+          "stepMinutes",
+          "arrivalStep",
+          "departureStep",
+          "arrivalWh",
+          "needWh",
+          "limitW",
+          "nightStartStep",
+          "dayStartStep",
+          "nightPerKwh",
+          "dayPerKwh",
+          "heaterStartStep",
+          "heaterEndStep",
+          "heaterW",
+          "choices"
+        ],
+        "properties": {
+          "houseIndex": { "type": "integer" },
+          "start": { "type": "string" },
+          "timeZone": { "type": "string" },
+          "stepMinutes": { "type": "integer" },
+          "arrivalStep": { "type": "integer" },
+          "departureStep": { "type": "integer" },
+          "arrivalWh": { "type": "number" },
+          "needWh": { "type": "number" },
+          "limitW": { "type": "number" },
+          "nightStartStep": { "type": "integer" },
+          "dayStartStep": { "type": "integer" },
+          "nightPerKwh": { "$ref": "#/components/schemas/Money" },
+          "dayPerKwh": { "$ref": "#/components/schemas/Money" },
+          "heaterStartStep": { "type": "integer" },
+          "heaterEndStep": { "type": "integer" },
+          "heaterW": { "type": "number" },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TutorialChoice"
+            },
+            "minItems": 11,
+            "maxItems": 11
+          }
+        }
+      },
+      "TutorialChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "startStep",
+          "houseW",
+          "carW",
+          "carEnergyWh",
+          "bill",
+          "departureWh",
+          "peakW",
+          "peakStep",
+          "limitStar",
+          "carStar",
+          "billStar"
+        ],
+        "properties": {
+          "startStep": {
+            "type": "integer"
+          },
+          "houseW": {
+            "$ref": "#/components/schemas/CampaignTrace"
+          },
+          "carW": {
+            "$ref": "#/components/schemas/CampaignTrace"
+          },
+          "carEnergyWh": {
+            "$ref": "#/components/schemas/CampaignTrace"
+          },
+          "bill": { "$ref": "#/components/schemas/Money" },
+          "departureWh": {
+            "type": "number"
+          },
+          "peakW": {
+            "type": "number"
+          },
+          "peakStep": {
+            "type": "integer"
+          },
+          "limitStar": {
+            "type": "boolean"
+          },
+          "carStar": {
+            "type": "boolean"
+          },
+          "billStar": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CampaignTrace": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 96,
+        "maxItems": 96
+      },
+      "CampaignChargeTrace": {
+        "type": "array",
+        "minItems": 96,
+        "maxItems": 96,
+        "items": { "type": "integer", "minimum": 0, "maximum": 100 }
+      },
+      "CampaignCharge": {
+        "description": "Start-of-quarter percentages for installed batteries. Only empty and full read 0 and 100.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "A": { "$ref": "#/components/schemas/CampaignChargeTrace" },
+          "B": { "$ref": "#/components/schemas/CampaignChargeTrace" },
+          "SUBSTATION": { "$ref": "#/components/schemas/CampaignChargeTrace" }
+        }
+      },
+      "CampaignReason": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "site", "step"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "battery-full", "battery-limit", "battery-empty",
+              "coordination-solar", "coordination-early", "inverters"
+            ]
+          },
+          "site": { "type": "string", "enum": ["A", "B", "SUBSTATION"] },
+          "step": {
+            "description": "First consecutive full or empty quarter, otherwise the peak quarter.",
+            "type": "integer", "minimum": 0, "maximum": 95
+          }
+        }
+      },
+      "CampaignDay": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "charge",
+          "sites",
+          "worstSite",
+          "worstStep",
+          "worstRelativeLoading",
+          "carsReady",
+          "carsTotal",
+          "bill",
+          "curtailedKwh"
+        ],
+        "properties": {
+          "charge": { "$ref": "#/components/schemas/CampaignCharge" },
+          "sites": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "A",
+              "B",
+              "BLOCK",
+              "SUBSTATION"
+            ],
+            "properties": {
+              "A": {
+                "$ref": "#/components/schemas/CampaignTrace"
+              },
+              "B": {
+                "$ref": "#/components/schemas/CampaignTrace"
+              },
+              "BLOCK": {
+                "$ref": "#/components/schemas/CampaignTrace"
+              },
+              "SUBSTATION": {
+                "$ref": "#/components/schemas/CampaignTrace"
+              }
+            }
+          },
+          "worstSite": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "BLOCK",
+              "SUBSTATION"
+            ]
+          },
+          "worstStep": {
+            "type": "integer"
+          },
+          "worstRelativeLoading": {
+            "type": "number"
+          },
+          "carsReady": {
+            "type": "integer"
+          },
+          "carsTotal": {
+            "type": "integer"
+          },
+          "bill": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "energy",
+              "batteryEnergy",
+              "network",
+              "lostSolar",
+              "total"
+            ],
+            "properties": {
+              "energy": { "$ref": "#/components/schemas/Money" },
+              "batteryEnergy": { "$ref": "#/components/schemas/Money" },
+              "network": { "$ref": "#/components/schemas/Money" },
+              "lostSolar": { "$ref": "#/components/schemas/Money" },
+              "total": { "$ref": "#/components/schemas/Money" }
+            }
+          },
+          "curtailedKwh": {
+            "type": "number"
+          }
+        }
+      },
+      "CampaignRisk": {
+        "type": "string",
+        "enum": [
+          "SAFE",
+          "EDGE",
+          "OVER"
+        ],
+        "description": "Higher of import and export risk. Only import has an uncertain band."
+      },
+      "CampaignHardSite": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "readings",
+          "peak",
+          "step",
+          "risk"
+        ],
+        "properties": {
+          "readings": {
+            "$ref": "#/components/schemas/CampaignTrace",
+            "description": "Signed loading with 0.05 added to positive imports at 22:00."
+          },
+          "peak": {
+            "type": "number",
+            "description": "Signed peak by magnitude among readings with this risk."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 95,
+            "description": "First peak at the selected risk, in quarters from noon."
+          },
+          "risk": {
+            "$ref": "#/components/schemas/CampaignRisk"
+          }
+        }
+      },
+      "CampaignHardDay": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "charge",
+          "weather",
+          "risk",
+          "site",
+          "step",
+          "late",
+          "sites"
+        ],
+        "properties": {
+          "charge": { "$ref": "#/components/schemas/CampaignCharge" },
+          "weather": {
+            "type": "string",
+            "enum": [
+              "cold-or-cloudy",
+              "sunny-long-trips"
+            ]
+          },
+          "risk": {
+            "$ref": "#/components/schemas/CampaignRisk"
+          },
+          "site": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "BLOCK",
+              "SUBSTATION"
+            ],
+            "description": "Highest risk then peak magnitude at that risk. Ties use site order."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 95,
+            "description": "First peak at the selected risk, in quarters from noon."
+          },
+          "late": {
+            "type": "boolean",
+            "description": "The selected peak includes the 22:00 allowance."
+          },
+          "sites": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "A",
+              "B",
+              "BLOCK",
+              "SUBSTATION"
+            ],
+            "properties": {
+              "A": {
+                "$ref": "#/components/schemas/CampaignHardSite"
+              },
+              "B": {
+                "$ref": "#/components/schemas/CampaignHardSite"
+              },
+              "BLOCK": {
+                "$ref": "#/components/schemas/CampaignHardSite"
+              },
+              "SUBSTATION": {
+                "$ref": "#/components/schemas/CampaignHardSite"
+              }
+            }
+          }
+        },
+        "description": "Highest risk then peak magnitude at that risk. Cold or cloudy wins ties."
+      },
+      "CampaignPlan": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason",
+          "season",
+          "owned",
+          "full",
+          "spread",
+          "fee",
+          "days",
+          "forecast",
+          "worstDraw",
+          "gridStar",
+          "carsStar",
+          "bill",
+          "hardDay"
+        ],
+        "properties": {
+          "reason": {
+            "description": "Equipment explanation for the worst scored reading, if known.",
+            "oneOf": [{ "$ref": "#/components/schemas/CampaignReason" }, { "type": "null" }]
+          },
+          "season": {
+            "$ref": "#/components/schemas/CampaignSeason"
+          },
+          "owned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignItem"
+            },
+            "uniqueItems": true
+          },
+          "full": {
+            "type": "boolean"
+          },
+          "spread": {
+            "type": "boolean"
+          },
+          "fee": {
+            "type": "integer"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CampaignDay"
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "forecast": {
+            "type": "number"
+          },
+          "worstDraw": {
+            "type": "number"
+          },
+          "gridStar": {
+            "type": "boolean"
+          },
+          "carsStar": {
+            "type": "boolean"
+          },
+          "bill": { "$ref": "#/components/schemas/Money" },
+          "hardDay": {
+            "$ref": "#/components/schemas/CampaignHardDay"
+          }
+        }
+      },
+      "CampaignError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "campaign-plan-invalid"
+          }
+        }
+      },
+      "RivalRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "seasons",
+          "finale",
+          "seed"
+        ],
+        "properties": {
+          "seasons": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/RivalPlan"
+            }
+          },
+          "finale": {
+            "$ref": "#/components/schemas/RivalPlan"
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        }
+      },
+      "RivalAccepted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "links"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "links": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "progress"
+            ],
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "progress": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "RivalStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "round",
+          "done",
+          "total",
+          "version",
+          "answer",
+          "failure",
+          "plansStart",
+          "plansLeft",
+          "bestSafe",
+          "bestDays"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ]
+          },
+          "round": {
+            "type": "integer"
+          },
+          "done": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "version": {
+            "const": "1"
+          },
+          "answer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RivalAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plansStart": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "plansLeft": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bestSafe": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bestDays": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "WorldDay": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start",
+          "timeZone",
+          "stepMinutes",
+          "substationRatio",
+          "estateA",
+          "estateB",
+          "block",
+          "carsTotal",
+          "carsReady",
+          "blockReady",
+          "blockCost",
+          "districtCost"
+        ],
+        "properties": {
+          "start": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "stepMinutes": {
+            "type": "integer"
+          },
+          "substationRatio": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 96,
+            "maxItems": 96
+          },
+          "estateA": {
+            "$ref": "#/components/schemas/WorldDayEstate"
+          },
+          "estateB": {
+            "$ref": "#/components/schemas/WorldDayEstate"
+          },
+          "block": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorldDayBlock"
+            },
+            "minItems": 96,
+            "maxItems": 96
+          },
+          "carsTotal": {
+            "type": "integer"
+          },
+          "carsReady": {
+            "type": "integer"
+          },
+          "blockReady": {
+            "type": "boolean"
+          },
+          "blockCost": { "$ref": "#/components/schemas/Money" },
+          "districtCost": { "$ref": "#/components/schemas/Money" }
+        }
+      },
+      "WorldDayEstate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transformerRatio",
+          "feederRatios",
+          "houses",
+          "cars",
+          "estateCost"
+        ],
+        "properties": {
+          "transformerRatio": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 96,
+            "maxItems": 96
+          },
+          "feederRatios": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 96,
+              "maxItems": 96
+            }
+          },
+          "houses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorldDayHouse"
+            }
+          },
+          "cars": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorldDayCar"
+            }
+          },
+          "estateCost": { "$ref": "#/components/schemas/Money" }
+        }
+      },
+      "WorldDayHouse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "feeder",
+          "x",
+          "y",
+          "hasPv",
+          "baseW",
+          "pvW",
+          "batteryW",
+          "netW",
+          "cost"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "feeder": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "hasPv": {
+            "type": "boolean"
+          },
+          "baseW": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 96,
+            "maxItems": 96
+          },
+          "pvW": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 96,
+            "maxItems": 96
+          },
+          "batteryW": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 96,
+            "maxItems": 96,
+            "description": "Positive for charging."
+          },
+          "netW": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 96,
+            "maxItems": 96,
+            "description": "Positive for import."
+          },
+          "cost": { "$ref": "#/components/schemas/Money" }
+        }
+      },
+      "WorldDayCar": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "houseId",
+          "arrival",
+          "departure",
+          "needWh",
+          "shortWh",
+          "ready",
+          "chargingW"
+        ],
+        "properties": {
+          "houseId": {
+            "type": "integer"
+          },
+          "arrival": {
+            "type": "string"
+          },
+          "departure": {
+            "type": "string"
+          },
+          "needWh": {
+            "type": "integer"
+          },
+          "shortWh": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "chargingW": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 96,
+            "maxItems": 96
+          }
+        }
+      },
+      "WorldDayBlock": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "floorGroupsW",
+          "heatPumpW",
+          "pvW",
+          "chargingW",
+          "connectionRatio"
+        ],
+        "properties": {
+          "floorGroupsW": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "heatPumpW": {
+            "type": "integer"
+          },
+          "pvW": {
+            "type": "integer"
+          },
+          "chargingW": {
+            "type": "integer"
+          },
+          "connectionRatio": {
+            "type": "number"
+          }
+        }
+      },
+      "WorldDayError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "world-day-invalid"
+          }
+        }
+      },
+      "ProgressEvent": {
+        "$ref": "../../schema/result/1.0.0/progress-event.schema.json"
+      },
+      "FinaleRules": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "grant",
+          "prices",
+          "spreadFee",
+          "starLimits",
+          "days",
+          "secondCarPercent",
+          "squareKw",
+          "squareStartHour",
+          "squareEndHour",
+          "homesPerEstate"
+        ],
+        "properties": {
+          "grant": {
+            "type": "integer"
+          },
+          "prices": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "TS",
+              "WA",
+              "WB"
+            ],
+            "properties": {
+              "TS": {
+                "type": "integer"
+              },
+              "WA": {
+                "type": "integer"
+              },
+              "WB": {
+                "type": "integer"
+              }
+            }
+          },
+          "spreadFee": {
+            "type": "integer"
+          },
+          "starLimits": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "days": {
+            "type": "integer"
+          },
+          "secondCarPercent": {
+            "type": "integer"
+          },
+          "squareKw": {
+            "type": "integer"
+          },
+          "squareStartHour": {
+            "type": "integer"
+          },
+          "squareEndHour": {
+            "type": "integer"
+          },
+          "homesPerEstate": {
+            "type": "integer"
+          }
+        },
+        "description": "TS upgrades the substation. WA and WB insulate estates A and B. Other prices come from campaign rules. Square hours are local, end exclusive. Every home has a heat pump."
+      },
+      "FinaleCode": {
+        "type": "string",
+        "enum": [
+          ".",
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+          "G",
+          "H",
+          "I",
+          "J",
+          "K",
+          "L",
+          "M",
+          "N",
+          "O",
+          "P",
+          "Q"
+        ],
+        "description": "A–D estate A, E–H estate B, I–L BLOCK, M–P SUBSTATION. Within each group: solar export, night peak, evening peak, day peak. Q missed departure without overload. Dot (.) safe."
+      },
+      "FinaleCause": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "count"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/FinaleCode"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "FinaleForecast": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "season",
+          "sites"
+        ],
+        "properties": {
+          "season": {
+            "$ref": "#/components/schemas/CampaignSeason"
+          },
+          "sites": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "A",
+              "B",
+              "BLOCK",
+              "SUBSTATION"
+            ],
+            "properties": {
+              "A": {
+                "type": "number"
+              },
+              "B": {
+                "type": "number"
+              },
+              "BLOCK": {
+                "type": "number"
+              },
+              "SUBSTATION": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
+      "FinaleSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "owned",
+          "full",
+          "spread",
+          "safe",
+          "stars",
+          "days",
+          "causes",
+          "forecast"
+        ],
+        "properties": {
+          "owned": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CA",
+                "CB",
+                "BA",
+                "BB",
+                "BS",
+                "TA",
+                "TB",
+                "IA",
+                "IB",
+                "TS",
+                "WA",
+                "WB"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "full": {
+            "type": "boolean"
+          },
+          "spread": {
+            "type": "boolean"
+          },
+          "safe": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "stars": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "days": {
+            "type": "string",
+            "minLength": 1000,
+            "maxLength": 1000,
+            "pattern": "^[.A-Q]{1000}$",
+            "description": "Day 1 first, cycling through campaign seasons. A–D estate A, E–H estate B, I–L BLOCK, M–P SUBSTATION. Within each group: solar export, night peak, evening peak, day peak. Q missed departure without overload. Dot (.) safe."
+          },
+          "causes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinaleCause"
+            },
+            "description": "Unsafe days grouped by code, largest count first."
+          },
+          "forecast": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinaleForecast"
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "Absolute peak relative loading by season and site. Above 1 means overload."
+          }
+        }
+      },
+      "FinaleDay": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason",
+          "season",
+          "start",
+          "safe",
+          "code",
+          "day"
+        ],
+        "properties": {
+          "reason": {
+            "description": "Equipment explanation for the worst scored reading, if known.",
+            "oneOf": [{ "$ref": "#/components/schemas/CampaignReason" }, { "type": "null" }]
+          },
+          "season": {
+            "$ref": "#/components/schemas/CampaignSeason"
+          },
+          "start": {
+            "type": "string",
+            "description": "Local noon with UTC offset, as in campaign rules."
+          },
+          "safe": {
+            "type": "boolean"
+          },
+          "code": {
+            "$ref": "#/components/schemas/FinaleCode"
+          },
+          "day": {
+            "$ref": "#/components/schemas/CampaignDay"
+          }
+        }
+      },
+      "RivalPlan": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "night",
+          "timers"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "night": {
+            "enum": [
+              "half",
+              "full"
+            ]
+          },
+          "timers": {
+            "enum": [
+              "sync",
+              "spread"
+            ]
+          }
+        }
+      },
+      "RivalSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "equipment",
+          "allNight",
+          "spread"
+        ],
+        "properties": {
+          "equipment": {
+            "type": "integer"
+          },
+          "allNight": {
+            "type": "boolean"
+          },
+          "spread": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RivalScore": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stars",
+          "safe"
+        ],
+        "properties": {
+          "stars": {
+            "type": "integer"
+          },
+          "safe": {
+            "type": "integer"
+          }
+        }
+      },
+      "RivalReason": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "change",
+          "season",
+          "cause",
+          "days",
+          "stars",
+          "causeDays"
+        ],
+        "properties": {
+          "change": {
+            "type": "string"
+          },
+          "season": {
+            "type": "string"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer"
+          },
+          "stars": {
+            "type": "integer"
+          },
+          "causeDays": {
+            "type": "integer"
+          }
+        }
+      },
+      "RivalAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "game",
+          "score",
+          "best",
+          "playerWins",
+          "reason",
+          "stage",
+          "player",
+          "playerDays",
+          "rivalDays",
+          "dominant",
+          "changes"
+        ],
+        "properties": {
+          "game": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "seasons",
+              "finale"
+            ],
+            "properties": {
+              "seasons": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "$ref": "#/components/schemas/RivalSettings"
+                }
+              },
+              "finale": {
+                "$ref": "#/components/schemas/RivalSettings"
+              }
+            }
+          },
+          "score": {
+            "$ref": "#/components/schemas/RivalScore"
+          },
+          "best": {
+            "$ref": "#/components/schemas/RivalScore"
+          },
+          "playerWins": {
+            "type": "boolean"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RivalReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "FINALE",
+              "YEAR"
+            ]
+          },
+          "player": {
+            "$ref": "#/components/schemas/RivalScore"
+          },
+          "playerDays": {
+            "type": "string",
+            "pattern": "^[.A-Q]{1000}$"
+          },
+          "rivalDays": {
+            "type": "string",
+            "pattern": "^[.A-Q]{1000}$"
+          },
+          "dominant": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RivalChange" }
+          }
+        }
+      },
+      "CampaignWeather": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "temperatureC",
+          "sun"
+        ],
+        "properties": {
+          "version": {
+            "const": "1"
+          },
+          "temperatureC": {
+            "type": "array",
+            "description": "Outdoor evening temperature to 0.1 °C.",
+            "minItems": 1000,
+            "maxItems": 1000,
+            "items": {
+              "type": "number"
+            }
+          },
+          "sun": {
+            "type": "array",
+            "description": "Sunlight share to 0.01.",
+            "minItems": 1000,
+            "maxItems": 1000,
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "RivalError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "season"],
+        "properties": {
+          "code": {
+            "const": "campaign-rival-invalid"
+          },
+          "season": {
+            "type": "string"
+          }
+        }
+      },
+      "RivalChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item", "enabled", "when"],
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "when": {
+            "type": "string"
+          }
+        }
+      },
+      "RivalAdvice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["version", "best", "change"],
+        "properties": {
+          "version": {
+            "const": "1"
+          },
+          "best": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Gain of the suggested change. Only when change is null, maximum gain across all affordable finales with seasons fixed."
+          },
+          "change": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/FinaleChange" },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FinaleChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["gain", "days", "changes"],
+        "properties": {
+          "gain": {
+            "type": "integer",
+            "minimum": 6,
+            "description": "Net increase in safe days."
+          },
+          "days": {
+            "type": "array",
+            "description": "Lost days made safe, ascending.",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/RivalChange" },
+            "minItems": 1,
+            "maxItems": 2,
+            "description": "FINALE only. Owning both coordinators implicitly disables spread."
+          }
+        }
+      }
+    }
+  }
+}

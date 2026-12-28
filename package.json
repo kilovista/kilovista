@@ -1,0 +1,46 @@
+{
+  "name": "kilovista",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "images": "node tools/images/capture.mjs",
+    "changelog": "git-cliff --unreleased",
+    "prepare": "node tools/quality/install-git-hooks.mjs",
+    "check": "pnpm check:format && pnpm check:openapi && pnpm check:lint && pnpm check:i18n && pnpm check:ui-tokens && pnpm check:types && pnpm check:build && pnpm check:test && pnpm check:licenses && pnpm check:storage && pnpm check:json-budget && pnpm check:lines && pnpm check:pmd-suppressions && pnpm check:gate-tests && pnpm check:fallow",
+    "check:build": "pnpm --filter @kilovista/web build",
+    "check:commit-message": "node tools/quality/check-commit-message.mjs",
+    "check:fallow": "node tools/quality/run-fallow.mjs",
+    "check:format": "oxfmt --check apps/web tools package.json pnpm-workspace.yaml .github '!tools/quality/json-budget.json'",
+    "check:gate-tests": "node --test tools/quality/*.test.mjs tools/release/*.test.mjs",
+    "check:json-budget": "node tools/quality/check-json-budget.mjs",
+    "check:licenses": "node tools/quality/check-license-policy.mjs",
+    "check:lines": "node tools/quality/check-source-lines.mjs",
+    "check:lint": "oxlint --type-aware --max-warnings 0 apps/web/src tools",
+    "check:pmd-suppressions": "node tools/quality/check-pmd-complexity.mjs",
+    "check:openapi": "node tools/openapi/generate-client.mjs --check && node --test tools/openapi/*.test.mjs",
+    "check:test": "pnpm --filter @kilovista/web test:coverage",
+    "check:types": "pnpm --filter @kilovista/web typecheck",
+    "format": "oxfmt apps/web tools package.json pnpm-workspace.yaml .github '!tools/quality/json-budget.json'",
+    "budget:json:ratchet": "node tools/quality/check-json-budget.mjs --ratchet",
+    "generate:openapi": "node tools/openapi/generate-client.mjs",
+    "stack:test": "docker compose --profile rival -p kilovista-test --env-file compose.test.env up --build --detach --wait --wait-timeout 180",
+    "stack:test:down": "docker compose --profile rival -p kilovista-test --env-file compose.test.env down --volumes",
+    "licenses:sync": "node tools/quality/sync-license-policy.mjs",
+    "check:storage": "node tools/quality/check-repository-footprint.mjs",
+    "check:i18n": "node tools/quality/check-i18n.mjs",
+    "check:ui-tokens": "node tools/quality/check-ui-tokens.mjs"
+  },
+  "devDependencies": {
+    "ajv": "8.21.0",
+    "fallow": "4.0.1",
+    "git-cliff": "2.14.2",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000"
+  }
+}

@@ -1,0 +1,60 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.roof-view .case-frame {
+  width: min(100%, 128.42cqh);
+  aspect-ratio: 366/285;
+}
+.roof-view[data-mode='plan'] .case-sun {
+  left: auto;
+  right: 2%;
+}
+.roof-plan {
+  top: 13%;
+  left: 72%;
+  width: auto;
+  padding-inline: 0.8em;
+}
+.roof-plan:after {
+  display: none;
+}
+.roof-flow {
+  top: 36.3%;
+  left: 24%;
+  color: var(--kv-accent);
+  width: 12em;
+  font-size: var(--kv-type-subtitle);
+}
+.roof-flow[data-incoming='true'] {
+  color: var(--kv-focus);
+}
+.roof-flow[data-over='true'] {
+  --rim: var(--kv-error);
+}
+@container (width<760px) {
+  .roof-flow {
+    top: 37%;
+  }
+  .roof-view .case-tag {
+    font-size: var(--kv-type-body);
+  }
+}
+@media (width < 1024px) {
+  .roof-view .case-tag,
+  .roof-view .case-trouble,
+  .roof-view .case-sun {
+    font-size: var(--kv-type-caption);
+  }
+  .roof-view[data-mode='plan'] :is(.case-sun, .roof-plan) {
+    display: none;
+  }
+  .roof-flow:after {
+    display: none;
+  }
+  .roof-flow {
+    top: 90%;
+    left: max(25%, 6.5em);
+  }
+}

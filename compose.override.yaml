@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 Kilovista contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# Builds the images from source and opens the API and the database to this computer.
+services:
+  database:
+    ports:
+      - "127.0.0.1:${KILOVISTA_DB_PORT:-5432}:5432"
+
+  server:
+    image: !reset null
+    build:
+      context: .
+      dockerfile: apps/server/application/Dockerfile
+      target: server
+    ports:
+      - "127.0.0.1:${KILOVISTA_API_PORT:-8080}:8080"
+
+  worker:
+    image: !reset null
+    build:
+      context: .
+      dockerfile: apps/server/application/Dockerfile
+      target: worker
+
+  web:
+    image: !reset null
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile

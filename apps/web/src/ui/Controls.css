@@ -1,0 +1,223 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+main button.game-entry {
+  width: 100%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--kv-primary);
+  background-image: linear-gradient(var(--kv-primary), var(--kv-primary-deep));
+  border: 1px solid var(--kv-accent);
+  color: var(--kv-white);
+  font-size: var(--kv-type-subtitle);
+  font-weight: 700;
+  line-height: 1.2;
+  border-radius: 12px;
+  height: 64px;
+  min-height: 64px;
+  flex-shrink: 0;
+  padding: var(--kv-space-2);
+}
+main button.game-entry .ui-icon {
+  color: inherit;
+  width: 22px;
+  height: 22px;
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 var(--kv-space-3) 0 0;
+}
+.game-entry .ui-icon.solid {
+  fill: currentColor;
+}
+main button.game-entry:hover:enabled {
+  box-shadow: inset 0 0 0 2px var(--kv-accent);
+}
+main button.game-entry:active:enabled {
+  background: var(--kv-primary-deep);
+  transform: translateY(1px);
+}
+main button.game-entry:focus-visible,
+.kv-slider:has(input:focus-visible) {
+  outline: 3px solid var(--kv-focus);
+  outline-offset: 2px;
+}
+main button.game-entry:disabled {
+  background: var(--kv-line);
+  color: var(--kv-muted);
+  cursor: wait;
+}
+body
+  :is(.game-controls, .game-shop, .world-timers, .case-rules, .settings-list)
+  :is(button[aria-pressed='true'], button[aria-selected='true'], label:has(:checked)) {
+  border: 1px solid var(--kv-accent);
+  background: color-mix(in srgb, var(--kv-accent) 15%, var(--kv-panel));
+  color: var(--kv-ink);
+  font-weight: 700;
+}
+body .world-timers {
+  gap: var(--kv-space-2);
+}
+body .world-timers button {
+  flex: 1;
+  min-width: 0;
+}
+.case-entry svg {
+  flex: none;
+}
+.kv-slider {
+  grid-column: 1/-1;
+  display: grid;
+  align-items: center;
+  height: 44px;
+  padding-inline: 12px;
+  min-width: 0;
+}
+.kv-rail {
+  height: 8px;
+  position: relative;
+  background: var(--kv-accent);
+  border-radius: 8px;
+}
+.kv-rail[data-tariff='true'] {
+  background: var(--kv-focus);
+}
+.kv-rail > :is(i, b, span) {
+  position: absolute;
+  border-radius: 8px;
+}
+.kv-rail i {
+  height: 100%;
+  background: var(--kv-accent);
+}
+.kv-rail b {
+  top: 13px;
+  height: 4px;
+  background: var(--kv-energy-ev);
+}
+.kv-rail > span {
+  width: 4px;
+  height: 4px;
+  top: 2px;
+  transform: translateX(-50%);
+  background: var(--kv-background);
+}
+body .kv-rail input {
+  position: absolute;
+  appearance: none;
+  left: -12px;
+  top: -18px;
+  height: 44px;
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+body .kv-rail input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+body .kv-rail input {
+  opacity: 0;
+}
+.kv-rail input::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+}
+.kv-rail input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+}
+.kv-thumb {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--kv-accent);
+  border: 3px solid var(--kv-ink);
+  box-shadow: 0 0 0 2px var(--kv-background);
+}
+body
+  :is(
+    .world-ticks,
+    .world-share-ticks,
+    .case-rate,
+    #night-hours .game-row:first-child,
+    .game-moment .game-bar + .game-row
+  ) {
+  font-size: var(--kv-type-label);
+  line-height: 1.4;
+  margin-top: 0;
+}
+.game-moment .kv-slider {
+  position: absolute;
+  inset: 50% 0 auto;
+  transform: translateY(-50%);
+}
+time,
+.kv-clock,
+.case-panel h2,
+.tutorial-panel h2 {
+  font-kerning: none;
+  font-variant-numeric: tabular-nums;
+}
+@media (width >= 900px) {
+  main button.game-entry {
+    height: 72px;
+    min-height: 72px;
+  }
+}
+
+[data-clock='12'] .case-sun time,
+.live-number,
+.world-time,
+.kv-clock time,
+time[data-minute],
+.game-chart time,
+.game-worst time,
+.game-bar time {
+  display: inline-grid;
+  vertical-align: bottom;
+  font-kerning: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+  flex: none;
+}
+:is(
+  [data-clock='12'] .case-sun time,
+  .world-time,
+  .kv-clock time,
+  time[data-minute],
+  .game-chart time,
+  .game-worst time,
+  .game-bar time
+)::after,
+.live-number::after {
+  content: var(--clock-slot, '88:88');
+  height: 0;
+  visibility: hidden;
+  overflow: hidden;
+}
+.live-number::after {
+  content: attr(data-size);
+}
+.live-number {
+  inline-size: max-content;
+}
+
+main button.game-entry > span {
+  text-wrap: balance;
+}
+
+:root[data-clock='12'] {
+  --clock-slot: '88:88 AM';
+}

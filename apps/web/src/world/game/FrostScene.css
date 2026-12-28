@@ -1,0 +1,86 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.frost-view .case-frame {
+  width: min(100%, 108.91cqh);
+  aspect-ratio: 110/101;
+}
+.frost-tag.air {
+  top: 34%;
+  left: 47%;
+  font-size: var(--kv-type-title);
+  width: 10em;
+  height: 2.25em;
+}
+.frost-tag.walls {
+  top: 53%;
+  left: 70%;
+}
+.frost-tag.air:lang(pl) {
+  width: 12.5em;
+}
+.frost-tag.front {
+  top: 16%;
+  left: 78%;
+}
+.frost-tag.meter {
+  top: 71%;
+  left: 77%;
+  width: 8em;
+}
+.frost-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--kv-focus);
+  stroke-width: 0.52;
+  stroke-linejoin: round;
+}
+@container (width<760px) {
+  .frost-tag,
+  .frost-tag.air {
+    font-size: var(--kv-type-body);
+  }
+}
+@media (width < 1024px) {
+  .frost-tag,
+  .frost-tag.air {
+    font-size: var(--kv-type-caption);
+    height: 2.35em;
+    width: 10em;
+  }
+  .frost-tag.air {
+    top: 31%;
+    left: 43%;
+  }
+  .frost-tag.front {
+    top: 12%;
+    left: 82%;
+    width: 9em;
+  }
+  .frost-tag.walls {
+    left: 76%;
+    top: 51%;
+  }
+  .frost-view .case-trouble {
+    font-size: var(--kv-type-label);
+  }
+}
+
+[data-clock='12'] .frost-tag.front {
+  left: auto;
+  right: 2%;
+  width: max-content;
+  padding-inline: 0.65em;
+  transform: translateY(-50%);
+}
+
+@media (width < 390px) {
+  [data-clock='12'] .frost-view .case-trouble {
+    max-width: 46%;
+  }
+}

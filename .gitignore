@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Kilovista contributors
+# SPDX-License-Identifier: Apache-2.0
+
+.DS_Store
+.fallow/
+.gradle/
+.pnpm-store/
+.idea/
+*.tsbuildinfo
+**/build/
+**/dist/
+**/node_modules/
+coverage/
+
+# Local flight recordings
+*.jfr

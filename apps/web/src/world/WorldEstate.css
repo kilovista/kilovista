@@ -1,0 +1,673 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.kv-page-content.world-stage {
+  --world-left-gutter: 0px;
+  --world-right-gutter: 0px;
+  display: grid;
+  grid-template:
+    'scene' 55svh
+    'timeline' auto
+    'controls' auto
+    'grid' auto
+    / minmax(0, 1fr);
+  gap: var(--kv-space-3);
+  isolation: isolate;
+  margin: 0;
+  max-width: none;
+  padding: 0 0 var(--kv-space-3);
+}
+
+.world-viewport {
+  background: var(--kv-background);
+  grid-area: scene;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: var(--world-left-gutter) var(--world-right-gutter);
+  position: relative;
+}
+
+.world-canvas,
+.world-map {
+  inset: 0;
+  position: absolute;
+}
+
+.world-scene-loading,
+.world-transformer-tag,
+.world-house-tag {
+  background: var(--kv-panel);
+  border: 1px solid var(--kv-line);
+  border-radius: var(--kv-space-2);
+  color: var(--kv-ink);
+  font-size: var(--kv-type-caption);
+  padding: var(--kv-space-1) var(--kv-space-2);
+  pointer-events: none;
+  position: absolute;
+  white-space: nowrap;
+}
+
+.world-scene-loading {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+}
+
+.district-projection:not([data-projected]) [data-site],
+.world-canvas[data-covered='false']
+  ~ :is(.world-transformer-tag, .world-house-tag):not([data-projected]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.world-canvas[data-covered='true'] {
+  visibility: hidden;
+}
+
+.world-map {
+  align-items: center;
+  display: flex;
+  inset-inline: var(--world-left-gutter) var(--world-right-gutter);
+  justify-content: center;
+}
+
+.world-map svg {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+.world-map-road {
+  stroke: var(--kv-raised);
+  stroke-width: 9;
+}
+
+.world-map-feeder {
+  fill: none;
+  stroke: var(--world-loading);
+  stroke-linecap: round;
+  stroke-width: 1.65;
+}
+
+.world-map-house {
+  fill: var(--kv-muted);
+  stroke: var(--kv-panel);
+  stroke-width: 0.6;
+}
+
+.world-map-house[data-selected='true'] {
+  stroke: var(--kv-accent);
+  stroke-width: 1;
+}
+
+.world-map-house-tag {
+  fill: var(--kv-accent);
+  font-size: var(--kv-type-caption);
+  pointer-events: none;
+}
+
+.world-map-house,
+.world-map-solar {
+  cursor: pointer;
+}
+
+.world-map-solar {
+  fill: var(--kv-line);
+}
+
+.world-map-flow {
+  fill: var(--world-flow);
+}
+
+.world-map-transformer {
+  fill: var(--world-loading);
+  stroke: var(--kv-ink);
+  stroke-width: 0.6;
+}
+
+.world-stage [data-tone='normal'] {
+  --world-loading: var(--kv-accent);
+}
+
+.world-stage [data-tone='high'] {
+  --world-loading: var(--kv-warning);
+}
+
+.world-stage [data-tone='overload'] {
+  --world-loading: var(--kv-error);
+}
+
+.world-stage [data-flow='import'] {
+  --world-flow: var(--kv-energy-solar);
+}
+
+.world-stage [data-flow='export'] {
+  --world-flow: var(--kv-energy-storage);
+}
+
+.world-panel {
+  background: var(--kv-panel-overlay);
+  border: 1px solid var(--kv-line);
+  border-radius: var(--kv-space-3);
+  box-shadow: var(--kv-panel-shadow);
+  margin-inline: var(--kv-space-3);
+  min-width: 0;
+  padding: var(--kv-space-4);
+}
+
+.world-controls {
+  align-self: start;
+  grid-area: controls;
+}
+
+.world-controls .kv-back-link {
+  font-size: var(--kv-type-label);
+  margin-bottom: var(--kv-space-1);
+  min-height: 2rem;
+}
+
+.world-controls h1 {
+  margin: 0;
+}
+
+.world-question {
+  color: var(--kv-muted);
+  font-size: var(--kv-type-label);
+  margin: var(--kv-space-2) 0 var(--kv-space-3);
+}
+
+.world-lever {
+  align-items: baseline;
+  display: grid;
+  font-size: var(--kv-type-label);
+  gap: var(--kv-space-1) var(--kv-space-2);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.world-lever input {
+  grid-column: 1 / -1;
+}
+
+.world-lever strong {
+  color: var(--kv-accent);
+  font-size: var(--kv-type-subtitle);
+}
+
+.world-house-picker {
+  color: var(--kv-muted);
+  display: grid;
+  font-size: var(--kv-type-label);
+  gap: var(--kv-space-1);
+  margin-top: var(--kv-space-4);
+}
+
+.world-house-picker select,
+.world-house-back {
+  background: var(--kv-panel);
+  border: 1px solid var(--kv-line);
+  border-radius: var(--kv-space-2);
+  color: var(--kv-ink);
+  cursor: pointer;
+  font: inherit;
+  min-height: 2rem;
+  min-width: 0;
+  padding: var(--kv-space-1) var(--kv-space-2);
+}
+
+.world-recent-house {
+  border-top: 1px solid var(--kv-line);
+  margin-top: var(--kv-space-3);
+  padding-top: var(--kv-space-3);
+}
+
+.world-recent-house h3 {
+  align-items: center;
+  display: flex;
+  font-size: var(--kv-type-subtitle);
+  gap: var(--kv-space-2);
+  margin: 0 0 var(--kv-space-1);
+}
+
+.world-recent-house .world-house-chip + .world-house-chip {
+  margin-inline-start: var(--kv-space-1);
+}
+
+.world-recent-house button {
+  background: var(--kv-accent);
+  color: var(--kv-on-accent);
+  display: block;
+  font-weight: 600;
+  margin: var(--kv-space-2) 0 0;
+  width: 100%;
+}
+
+.world-stage input {
+  accent-color: var(--kv-accent);
+  cursor: pointer;
+  margin: 0;
+}
+
+.world-share-ticks,
+.world-ticks {
+  color: var(--kv-muted);
+  display: flex;
+  font-size: var(--kv-type-label);
+  justify-content: space-between;
+}
+
+.world-layers {
+  border-top: 1px solid var(--kv-line);
+  font-size: var(--kv-type-label);
+  margin-top: var(--kv-space-3);
+  padding-top: var(--kv-space-2);
+}
+
+.world-grid h2 {
+  align-items: center;
+  display: flex;
+  gap: var(--kv-space-2);
+}
+
+.world-stage .ui-icon {
+  color: var(--kv-accent);
+  flex: none;
+  height: 1.25rem;
+  width: 1.25rem;
+}
+
+.world-layers label {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: var(--kv-space-2);
+  justify-content: space-between;
+  min-height: 2rem;
+}
+
+.world-layers input {
+  height: 1.125rem;
+  width: 1.125rem;
+}
+
+.world-flow-key {
+  color: var(--kv-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--kv-type-label);
+  gap: var(--kv-space-2) var(--kv-space-3);
+  padding-bottom: var(--kv-space-1);
+}
+
+.world-flow-key span::before {
+  background: var(--world-flow);
+  border-radius: 50%;
+  content: '';
+  display: inline-block;
+  height: 0.5rem;
+  margin-right: var(--kv-space-1);
+  width: 0.5rem;
+}
+
+.world-layers summary {
+  cursor: pointer;
+  min-height: 1.5rem;
+}
+
+.world-layers p {
+  color: var(--kv-muted);
+  margin: var(--kv-space-2) 0 0;
+}
+
+.world-grid {
+  align-self: start;
+  grid-area: grid;
+}
+
+.world-house-back {
+  color: var(--kv-accent);
+  font-size: var(--kv-type-label);
+  margin-bottom: var(--kv-space-3);
+}
+
+.world-house-title,
+.world-house-ready {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kv-space-2);
+}
+
+.world-house-title h2 {
+  margin: 0;
+}
+
+.world-house-chip {
+  background: var(--kv-raised);
+  border-radius: var(--kv-space-1);
+  color: var(--kv-muted);
+  font-size: var(--kv-type-label);
+  padding: 0 var(--kv-space-1);
+}
+
+.world-house-time {
+  color: var(--kv-accent);
+  font-size: var(--kv-type-subtitle);
+  margin: var(--kv-space-3) 0 var(--kv-space-2);
+}
+
+.world-house-time time[data-minute] {
+  text-align: start;
+}
+
+.world-house-summary {
+  background: var(--kv-panel);
+  border: 1px solid var(--kv-line);
+  border-radius: var(--kv-space-2);
+  margin: 0;
+}
+
+.world-house-metric {
+  align-items: center;
+  display: grid;
+  gap: var(--kv-space-2);
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--kv-space-2);
+}
+
+.world-house-ready + dl {
+  border-top: 1px solid var(--kv-line);
+}
+
+.world-house-metric dt {
+  align-items: center;
+  display: flex;
+  font-size: var(--kv-type-label);
+  gap: var(--kv-space-2);
+}
+
+.world-house-metric dd {
+  font-kerning: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin: 0;
+}
+
+.world-house-summary {
+  margin-top: var(--kv-space-3);
+}
+
+.world-house-summary dl {
+  margin: 0;
+}
+
+.world-house-ready {
+  color: var(--kv-success);
+  font-size: var(--kv-type-label);
+  margin: 0;
+  padding: var(--kv-space-2);
+}
+
+.world-house-ready[data-ready='false'] {
+  color: var(--kv-warning);
+}
+
+.world-stage .world-house-ready .ui-icon {
+  color: inherit;
+}
+
+.world-house-feeder {
+  color: var(--world-loading);
+  font-size: var(--kv-type-label);
+  margin: var(--kv-space-3) 0;
+}
+
+.world-metrics,
+.world-peaks {
+  display: grid;
+  gap: var(--kv-space-2);
+  margin: 0;
+}
+
+.world-metric meter {
+  appearance: none;
+  display: block;
+  height: 0.6rem;
+  margin-top: var(--kv-space-1);
+  width: 100%;
+}
+
+.world-metric meter::-webkit-meter-bar {
+  background: var(--kv-raised);
+  border: 0;
+  border-radius: var(--kv-space-1);
+}
+
+.world-metric meter::-webkit-meter-optimum-value {
+  background: var(--world-loading);
+}
+
+.world-metric meter::-moz-meter-bar {
+  background: var(--world-loading);
+}
+
+.world-next dd {
+  font-weight: 600;
+}
+
+.world-peaks {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.world-metrics + .world-peaks {
+  margin-top: var(--kv-space-3);
+}
+
+.world-peak {
+  background: var(--kv-panel);
+  border: 1px solid var(--kv-line);
+  border-radius: var(--kv-space-2);
+  font-size: var(--kv-type-label);
+  padding: var(--kv-space-2);
+}
+
+.world-peak dt {
+  color: var(--kv-muted);
+}
+
+.world-peak dd {
+  font-kerning: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin: 0;
+}
+
+.world-stage [data-warning='true'] {
+  border-color: var(--kv-warning);
+}
+
+.world-stage [data-warning='true'] .ui-icon {
+  color: var(--kv-warning);
+}
+
+.world-explanation {
+  color: var(--kv-muted);
+  font-size: var(--kv-type-label);
+  margin: var(--kv-space-3) 0 0;
+}
+
+.world-timeline {
+  align-items: center;
+  align-self: end;
+  display: grid;
+  gap: var(--kv-space-4);
+  grid-area: timeline;
+}
+
+.world-stage .world-play {
+  align-items: center;
+  background: var(--kv-accent);
+  border: 1px solid var(--kv-accent);
+  border-radius: 2rem;
+  color: var(--kv-on-accent);
+  display: inline-flex;
+  font: inherit;
+  font-weight: 600;
+  gap: var(--kv-space-2);
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 var(--kv-space-4);
+}
+
+.world-stage .world-play .ui-icon {
+  color: inherit;
+}
+
+.world-time-track {
+  display: grid;
+}
+
+.world-time {
+  font-size: var(--kv-type-subtitle);
+  font-kerning: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.world-ticks {
+  font-kerning: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.world-sr-only {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+@media (min-width: 900px) {
+  .world-page {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100svh;
+  }
+
+  .world-viewport {
+    grid-column: 1 / -1;
+  }
+
+  .world-controls,
+  .world-grid {
+    margin: var(--kv-space-3);
+    max-height: calc(100% - 2 * var(--kv-space-3));
+    overflow: auto;
+    z-index: 1;
+  }
+
+  .world-timeline {
+    margin-block: var(--kv-space-3);
+  }
+}
+
+@media (width < 1100px) {
+  .world-panel {
+    padding: var(--kv-space-3);
+  }
+
+  .world-house-picker {
+    margin-top: var(--kv-space-3);
+  }
+}
+
+.detail-stage .district-tag {
+  transform: translate(-50%, calc(-100% - 0.85em));
+  border-style: solid;
+  font-size: var(--kv-type-body);
+}
+.detail-stage .world-transformer-tag {
+  transform: translate(-25%, calc(-100% - 0.85em));
+}
+.detail-stage .district-tag.world-transformer-tag::after {
+  left: calc(25% - 0.4em);
+}
+.detail-stage .world-house-tag {
+  color: var(--kv-accent);
+}
+.detail-stage .world-house-chip {
+  padding: 0.3em 0.7em;
+  border-radius: 1em;
+  color: var(--kv-accent);
+}
+.detail-stage .game-peaks dt {
+  display: block;
+  color: var(--kv-muted);
+  font-weight: 600;
+}
+.detail-stage .game-peaks .ui-icon {
+  display: block;
+  margin-bottom: var(--kv-space-1);
+}
+.detail-stage .game-peaks dd {
+  color: var(--world-loading, var(--kv-accent));
+  line-height: 1.2;
+}
+.detail-stage .game-peaks strong,
+.detail-stage .world-house-readings dd {
+  font-size: var(--kv-type-body);
+}
+.detail-stage .game-peaks .world-house-metric {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kv-space-1);
+}
+.detail-stage .game-peaks :is(.world-metric:nth-child(2), .world-house-metric:first-child) {
+  --world-loading: var(--kv-energy-solar);
+}
+.detail-stage
+  .game-peaks
+  :is(.world-metric:nth-child(2), .world-house-metric:first-child)
+  .ui-icon {
+  color: var(--kv-energy-solar);
+}
+.detail-stage .world-house-feeder {
+  border: 1px solid currentColor;
+  border-radius: var(--kv-space-2);
+  padding: 0.55em;
+}
+@media (width < 900px) {
+  .detail-stage .district-tag {
+    font-size: var(--kv-type-caption);
+  }
+}
+@media (width >= 1350px) {
+  .detail-stage .game-peaks strong,
+  .detail-stage .world-house-readings dd {
+    font-size: var(--kv-type-title);
+  }
+}
+.detail-stage .game-peaks div {
+  padding-inline: 0.45em;
+}
+.detail-stage .game-peaks dt {
+  hyphens: auto;
+}
+
+.grid-direction {
+  display: grid;
+}
+.grid-direction span {
+  grid-area: 1/1;
+}
+.grid-direction [aria-hidden='true'] {
+  visibility: hidden;
+}
+
+@media (width < 420px) {
+  [data-clock='12'] .world-ticks span:nth-child(even) {
+    display: none;
+  }
+}

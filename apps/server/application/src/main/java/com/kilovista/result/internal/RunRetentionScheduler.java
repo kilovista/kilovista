@@ -1,0 +1,46 @@
+// SPDX-FileCopyrightText: 2026 Kilovista contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.kilovista.result.internal;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.Ordered;
+import org.springframework.scheduling.annotation.Scheduled;
+
+/** Applies run retention every interval after the startup pass; a failure waits for the next. */
+final class RunRetentionScheduler implements ApplicationRunner, Ordered {
+  private static final Logger LOGGER = LoggerFactory.getLogger(RunRetentionScheduler.class);
+
+  private final RunRetentionService retention;
+
+  RunRetentionScheduler(RunRetentionService retention) {
+    this.retention = retention;
+  }
+
+  @Override
+  public int getOrder() {
+    return Ordered.HIGHEST_PRECEDENCE;
+  }
+
+  @Override
+  public void run(ApplicationArguments arguments) {
+    retention.removeExpired();
+  }
+
+  @Scheduled(
+      fixedDelayString = "${kilovista.result.retention.interval:PT1H}",
+      initialDelayString = "${kilovista.result.retention.interval:PT1H}")
+  @SuppressWarnings("PMD.AvoidCatchingGenericException")
+  void apply() {
+    try {
+      retention.removeExpired();
+    } catch (RuntimeException exception) {
+      if (LOGGER.isErrorEnabled()) {
+        LOGGER.error("Run retention failed", exception);
+      }
+    }
+  }
+}

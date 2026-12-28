@@ -1,0 +1,105 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.settings-switcher {
+  flex-shrink: 0;
+  position: relative;
+}
+
+.header-exit,
+.settings-trigger,
+.settings-list button {
+  align-items: center;
+  background: var(--color-panel-raised);
+  border: 1px solid var(--color-line);
+  border-radius: 0.45rem;
+  color: var(--color-ink);
+  display: flex;
+  gap: var(--kv-space-2);
+  min-height: 2.75rem;
+  padding: 0.5rem 0.65rem;
+}
+
+.settings-list {
+  background: var(--color-panel-raised);
+  border: 1px solid var(--color-line);
+  border-radius: 0.45rem;
+  box-sizing: border-box;
+  width: min(21rem, calc(100vw - 2 * var(--kv-space-4)));
+  max-height: calc(100dvh - 5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: var(--kv-type-caption);
+  text-align: left;
+  margin: 0.4rem 0 0;
+  min-width: 10rem;
+  padding: 0.65rem;
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 20;
+}
+
+.settings-list button {
+  border-color: transparent;
+  justify-content: center;
+  flex: 1;
+  padding: 0.25rem;
+  white-space: nowrap;
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+}
+.settings-list fieldset {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+.settings-list fieldset + fieldset,
+.settings-list p + fieldset {
+  margin-top: 0.65rem;
+}
+.settings-list legend {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.settings-list p {
+  margin: 0.25rem 0 0;
+  white-space: normal;
+}
+.settings-list fieldset div {
+  display: flex;
+  border: 1px solid var(--color-line);
+  border-radius: 0.45rem;
+}
+
+.settings-trigger:focus-visible,
+.settings-list button:focus-visible {
+  outline: 2px solid var(--color-energy-grid);
+  outline-offset: 2px;
+}
+
+.header-exit,
+.settings-trigger {
+  height: 44px;
+  cursor: pointer;
+  min-width: 44px;
+  justify-content: center;
+}
+.header-exit {
+  font-size: var(--kv-type-body);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.kv-actions button .ui-icon {
+  color: inherit;
+}
+.header-exit:hover,
+.settings-trigger:hover {
+  border-color: var(--kv-accent);
+  color: var(--kv-accent);
+}

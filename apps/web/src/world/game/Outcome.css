@@ -1,0 +1,155 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.outcome {
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: 1.3em;
+  font-size: var(--kv-type-body);
+  line-height: 1.35;
+  font-weight: 600;
+}
+[data-phase] .outcome .outcome-verdict h2 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.12em;
+  margin: 0 0 0.2em;
+  font-weight: 900;
+  font-size: var(--kv-type-brand);
+  line-height: 1.15;
+  color: var(--kv-error);
+}
+[data-phase] .outcome .outcome-verdict[data-won='true'] h2 {
+  color: var(--kv-accent);
+}
+[data-phase] .outcome .outcome-verdict h2 span {
+  font-size: inherit;
+  color: var(--kv-focus);
+  margin: 0;
+  white-space: nowrap;
+}
+[data-phase] .outcome .outcome-verdict h2 span span {
+  color: var(--edge);
+}
+.outcome-verdict,
+.outcome-value {
+  color: var(--kv-muted);
+}
+.outcome-row,
+.outcome-hint {
+  display: flex;
+  gap: 0.55em;
+  align-items: center;
+  border: 1px solid var(--kv-line);
+  border-radius: 0.6em;
+  padding: 0.55em 0.85em;
+  background: var(--kv-raised);
+}
+.outcome-row {
+  flex-wrap: wrap;
+}
+.outcome-value {
+  margin-left: auto;
+  text-align: right;
+}
+.outcome-row + .outcome-row {
+  margin-top: 0.45em;
+}
+.outcome .outcome-row .ui-icon {
+  color: var(--kv-accent);
+}
+.outcome-row[data-state='no'] {
+  border-color: var(--kv-error);
+  background: color-mix(in srgb, var(--kv-error) 16%, var(--kv-background));
+}
+.outcome-row:has(.outcome-cause) {
+  border-width: 2px;
+}
+.outcome .outcome-row[data-state='no'] :is(.ui-icon, .outcome-value) {
+  color: var(--kv-error);
+  font-weight: 800;
+}
+.outcome-cause {
+  width: 100%;
+}
+.outcome-hint {
+  font-size: var(--kv-type-body);
+  line-height: 1.35;
+  font-weight: 600;
+  border-color: var(--kv-focus);
+  background: color-mix(in srgb, var(--kv-focus) 10%, var(--kv-background));
+  padding: 0.75em;
+}
+[data-phase] .outcome-hint .ui-icon {
+  color: var(--kv-focus);
+  flex: none;
+  font-size: var(--kv-type-title);
+}
+.outcome-why {
+  border-left: 0.22em solid var(--kv-accent);
+  padding-left: 0.75em;
+  font-size: var(--kv-type-subtitle);
+  line-height: 1.45;
+}
+.outcome .outcome-ways .game-entry {
+  margin: 0;
+  width: 100%;
+}
+.outcome-ways > div {
+  display: flex;
+  justify-content: space-around;
+  gap: 0.35em;
+  margin-top: 0.55em;
+}
+.outcome .outcome-ways > div button {
+  color: var(--kv-muted);
+  font-size: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-weight: 700;
+  min-height: 44px;
+  cursor: pointer;
+}
+.outcome-ways > div button:hover {
+  text-decoration: underline;
+}
+@media (width >= 1350px) {
+  .outcome {
+    font-size: var(--kv-type-subtitle);
+    gap: 1.1em;
+  }
+  .outcome-row {
+    padding: 0.52em 0.8em;
+  }
+
+  [data-phase] .outcome .outcome-verdict h2 {
+    font-size: var(--kv-type-reading);
+  }
+  .outcome-hint {
+    font-size: var(--kv-type-subtitle);
+  }
+  .outcome-why {
+    font-size: var(--kv-type-title);
+  }
+}
+@media (width < 1150px) {
+  .outcome {
+    gap: 0.7em;
+  }
+  .outcome-row,
+  .outcome-hint {
+    padding: 0.45em 0.65em;
+    gap: 0.4em;
+  }
+}
+
+.outcome .outcome-row > b {
+  font-weight: 600;
+}
+[data-phase] .outcome-hint b {
+  font-weight: 800;
+}

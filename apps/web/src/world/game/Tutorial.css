@@ -1,0 +1,200 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Kilovista contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.tutorial-stage .world-house-tag {
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  color: var(--world-loading);
+  font-size: var(--kv-type-body);
+}
+.tutorial-stage .world-house-tag .ui-icon {
+  margin-right: var(--kv-space-1);
+}
+.tutorial-panel .game-row [data-overload='true'] {
+  color: var(--kv-error);
+}
+.tutorial-stage .district-projection {
+  display: none;
+}
+.tutorial-panel .game-body {
+  gap: 1.35em;
+  padding: 0.6em;
+}
+.tutorial-panel h2 {
+  line-height: 1.35;
+}
+.tutorial-panel .game-row {
+  font-weight: 600;
+  min-height: 2em;
+}
+.tutorial-panel .game-row strong,
+.night-readings span,
+.night-strip strong {
+  margin-left: auto;
+  color: var(--kv-accent);
+  font-size: var(--kv-type-subtitle);
+  font-kerning: none;
+  font-variant-numeric: tabular-nums;
+}
+.night-strip,
+.night-plot {
+  border: 1px solid var(--edge);
+  border-radius: 0.7em;
+  padding: 1em;
+  background: color-mix(in srgb, var(--kv-accent) 5%, transparent);
+}
+.night-strip label {
+  font-size: var(--kv-type-body);
+}
+.night-strip label strong,
+.tutorial-panel[data-phase='play'] h2 {
+  font-size: var(--kv-type-brand);
+}
+.night-rates {
+  margin: 1em 0;
+  color: var(--kv-focus);
+  line-height: 1.5;
+}
+.night-rates span + span {
+  text-align: right;
+  color: var(--kv-accent);
+}
+.night-window {
+  color: var(--kv-accent);
+  text-align: center;
+  margin-bottom: 1em;
+}
+#night-hours b {
+  margin-left: auto;
+}
+#night-hours .ui-icon {
+  color: var(--kv-energy-ev);
+}
+.night-plot b {
+  color: var(--kv-focus);
+}
+.night-readings .game-row {
+  border-bottom: 1px solid var(--edge);
+  padding: 0.9em 0.7em;
+}
+.night-readings > b {
+  color: var(--kv-muted);
+}
+.tutorial-panel progress {
+  width: 100%;
+  height: 1.5em;
+  accent-color: var(--kv-accent);
+}
+.world-page .tutorial-link {
+  background: transparent;
+  color: var(--kv-accent);
+  border: 1px solid var(--edge);
+  border-radius: 0.5em;
+  min-height: 44px;
+  width: 100%;
+  font-weight: 700;
+  cursor: pointer;
+  margin-bottom: 0.6em;
+  flex: none;
+}
+.game-panel:has(.tutorial-link) .game-entry {
+  margin-top: 0;
+}
+.game-panel:has(.tutorial-link) .game-body {
+  flex: 1;
+}
+@media (width < 900px) {
+  .kv-page-content.tutorial-stage {
+    grid-template-rows: minmax(0, 1fr) 0 minmax(0, min(30rem, 62svh));
+  }
+  .tutorial-panel .game-body {
+    gap: 0.65em;
+    padding: 0.3em;
+  }
+  .night-readings .game-row {
+    padding: 0.45em 0.7em;
+  }
+  .night-strip {
+    padding: 0.6em 1em;
+  }
+  .night-rates,
+  .night-window {
+    margin: 0.35em 0;
+  }
+  .tutorial-panel h2 {
+    font-size: var(--kv-type-body);
+  }
+}
+
+.night-readings {
+  display: grid;
+  gap: 0.45em;
+}
+.tutorial-panel[data-phase='plan'] h2 {
+  font-size: var(--kv-type-body);
+  text-wrap: balance;
+}
+.night-readings span[data-failed='true'] {
+  color: var(--kv-error);
+  text-align: right;
+  white-space: normal;
+}
+
+@media (width >= 1350px) {
+  .game-panel.tutorial-panel[data-phase] {
+    font-size: var(--kv-type-subtitle);
+    padding: 2.2vw 1.6vw;
+  }
+  .game-panel.tutorial-panel[data-phase='plan'] {
+    padding: 3.3svh 1.65vw 2.6svh;
+  }
+  .tutorial-panel .game-body {
+    padding: 0;
+  }
+  .game-panel.tutorial-panel:not([data-phase='result']) h2,
+  .tutorial-panel .night-strip label {
+    font-size: var(--kv-type-title);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .game-panel.tutorial-panel[data-phase='play'] h2 {
+    font-size: var(--kv-type-reading);
+  }
+  .tutorial-panel .night-strip label strong {
+    font-size: var(--kv-type-brand);
+  }
+
+  .tutorial-panel .night-rates {
+    margin-block: var(--kv-space-3);
+  }
+}
+
+.game-panel.tutorial-panel[data-phase='result'] {
+  height: auto;
+  align-self: center;
+}
+@media (width < 900px) {
+  .world-page:has(.tutorial-stage .outcome-hint, .tutorial-stage .outcome) {
+    height: auto;
+    min-height: 100svh;
+    grid-template-rows: auto 1fr;
+  }
+  .kv-page-content.tutorial-stage:has(.outcome-hint, .outcome) {
+    min-height: min-content;
+    grid-template-rows: minmax(120px, 1fr) 0 auto;
+  }
+}
+
+.tutorial-panel .game-body:has(.outcome-hint) {
+  gap: 0.55em;
+}
+
+.tutorial-panel .game-body {
+  padding-inline: 0;
+}
+.tutorial-panel .outcome-hint + .night-strip {
+  margin-top: 7px;
+}

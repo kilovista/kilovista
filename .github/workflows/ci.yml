@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: 2026 Kilovista contributors
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: ./gradlew check
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start the application
+        run: docker compose --profile rival up --build --detach --wait --wait-timeout 120
+      - name: Check public health endpoints
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8080/actuator/health/readiness
+          curl --fail --silent --show-error http://127.0.0.1:4183/healthz
+          curl --fail --silent --show-error --output /dev/null http://127.0.0.1:4183/
+      - name: Verify the rival API
+        env:
+          VITE_KILOVISTA_API_BASE_URL: http://127.0.0.1:8080
+        run: pnpm --filter @kilovista/web test integration.test.ts
+      - name: Play the product in Chrome
+        env:
+          VITE_KILOVISTA_WEB_URL: http://127.0.0.1:4183
+          # The runner draws 3D on the processor, too slowly for tests that play animations.
+          VITE_KILOVISTA_PLAYBACK: skip
+        # One file at a time, so the browsers do not compete for the stack's simulations.
+        run: pnpm --filter @kilovista/web test browser.test.ts --no-file-parallelism
+      - name: Stop the application
+        if: always()
+        run: docker compose --profile rival down --volumes

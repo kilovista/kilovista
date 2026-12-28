@@ -1,0 +1,6 @@
+{
+  // SPDX-FileCopyrightText: 2026 Kilovista contributors
+  // SPDX-License-Identifier: Apache-2.0
+  // The engine emits this bundle with one compact line per time series.
+  "ignorePatterns": ["world-preview.json", "world-district.json"],
+}
