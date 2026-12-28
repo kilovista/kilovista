@@ -4,6 +4,8 @@
 package com.kilovista.result.internal;
 
 import com.kilovista.result.api.RunStatus;
+import java.sql.Array;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -138,8 +140,7 @@ public final class RunProgressRepository {
         TERMINAL_RETENTION_HOURS);
   }
 
-  private static RunProgressEvent.Parameters parameters(java.sql.Array snapshot)
-      throws java.sql.SQLException {
+  private static RunProgressEvent.Parameters parameters(Array snapshot) throws SQLException {
     var v = (Integer[]) snapshot.getArray();
     return new RunProgressEvent.Parameters(v[0], v[1], v[2], v[3], v[4]);
   }

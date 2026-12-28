@@ -17,6 +17,7 @@ import com.kilovista.engine.world.WorldScenario.Timers;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class WorldDistrictTest {
@@ -62,7 +63,7 @@ class WorldDistrictTest {
 
   private static Set<Integer> batteries(WorldRun run) {
     var soc = run.steps().getLast().endSocWh();
-    return java.util.stream.IntStream.range(0, soc.size())
+    return IntStream.range(0, soc.size())
         .filter(i -> soc.get(i).isPresent())
         .boxed()
         .collect(Collectors.toSet());

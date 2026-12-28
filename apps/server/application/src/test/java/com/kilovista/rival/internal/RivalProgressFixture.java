@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.kilovista.result.api.JobResults;
 import java.util.UUID;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -18,8 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 public final class RivalProgressFixture {
   private RivalProgressFixture() {}
 
-  public static MockMvc create(
-      JobResults results, Function<UUID, @org.jspecify.annotations.Nullable String> status) {
+  public static MockMvc create(JobResults results, Function<UUID, @Nullable String> status) {
     RivalRepository repository = mock(RivalRepository.class);
     when(repository.get(any()))
         .thenAnswer(

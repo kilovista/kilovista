@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import com.kilovista.KilovistaApplication;
+import com.kilovista.engine.RivalMatch;
 import com.kilovista.engine.RivalMatch.Game;
 import com.kilovista.engine.RivalMatch.Plan;
 import com.kilovista.engine.RivalMatch.Work;
@@ -17,23 +18,33 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerInterceptor;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -41,6 +52,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -54,6 +67,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -202,9 +216,7 @@ class RivalIntegrationTest {
   }
 
   private URI endpoint(String path) {
-    int port =
-        java.util.Objects.requireNonNull(((WebServerApplicationContext) app).getWebServer())
-            .getPort();
+    int port = Objects.requireNonNull(((WebServerApplicationContext) app).getWebServer()).getPort();
     return URI.create("http://localhost:" + port + path);
   }
 
@@ -265,7 +277,7 @@ class RivalIntegrationTest {
     } finally {
       broker.getDockerClient().unpauseContainerCmd(broker.getContainerId()).exec();
     }
-    org.junit.jupiter.api.Assertions.assertFalse(runs.available());
+    Assertions.assertFalse(runs.available());
     worker();
     check(id);
     await(runs::available);
@@ -281,8 +293,7 @@ class RivalIntegrationTest {
             + " broker bytes "
             + memory
             + " worker heap "
-            + new String(
-                heap.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+            + new String(heap.getInputStream().readAllBytes(), StandardCharsets.UTF_8)
             + Files.readAllLines(root.resolve("worker-0")).stream()
                 .filter(l -> l.contains("Started RivalWorker"))
                 .toList();
@@ -297,9 +308,7 @@ class RivalIntegrationTest {
     try (var admin = Admin.create(config);
         var probe =
             new KafkaConsumer<String, String>(
-                config,
-                new org.apache.kafka.common.serialization.StringDeserializer(),
-                new org.apache.kafka.common.serialization.StringDeserializer())) {
+                config, new StringDeserializer(), new StringDeserializer())) {
       var partitions =
           probe.partitionsFor(RESULTS).stream()
               .map(p -> new TopicPartition(p.topic(), p.partition()))
@@ -308,8 +317,7 @@ class RivalIntegrationTest {
       KafkaTemplate<String, String> kafka = app.getBean(KafkaTemplate.class);
       var portion = new Finale.Portion(1, 1, 1, List.of(new Finale(0, false, false)));
       var task =
-          JSON.writeValueAsString(
-              new Work(com.kilovista.engine.RivalMatch.VERSION, UUID.randomUUID(), 1, 0, portion));
+          JSON.writeValueAsString(new Work(RivalMatch.VERSION, UUID.randomUUID(), 1, 0, portion));
       long stale = System.currentTimeMillis() - Duration.ofMinutes(3).toMillis();
       var offset = kafka.send(PORTIONS, 0, stale, "stale", task).join().getRecordMetadata();
       var partition = new TopicPartition(offset.topic(), offset.partition());
@@ -326,7 +334,7 @@ class RivalIntegrationTest {
             return committed != null && committed.offset() > offset.offset();
           });
       assertEquals(before, probe.endOffsets(partitions), "Expired work emitted no result");
-      send(PORTIONS, java.util.Objects.requireNonNull(task));
+      send(PORTIONS, Objects.requireNonNull(task));
       await(() -> !before.equals(probe.endOffsets(partitions)));
     }
   }
@@ -349,7 +357,7 @@ class RivalIntegrationTest {
     for (int i = 0; i < 20 && !computing; i++) {
       var dump = new ProcessBuilder("jcmd", Long.toString(process.pid()), "Thread.print").start();
       computing =
-          new String(dump.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+          new String(dump.getInputStream().readAllBytes(), StandardCharsets.UTF_8)
               .contains("Finale$Portion.run");
     }
     assertTrue(computing);
@@ -386,10 +394,9 @@ class RivalIntegrationTest {
       worker();
     }
     KafkaTemplate<String, String> kafka = app.getBean(KafkaTemplate.class);
-    ProducerInterceptor<String, String> poison =
-        org.mockito.Mockito.mock(ProducerInterceptor.class);
-    var first = new java.util.concurrent.atomic.AtomicBoolean(true);
-    org.mockito.Mockito.when(poison.onSend(org.mockito.ArgumentMatchers.any()))
+    ProducerInterceptor<String, String> poison = Mockito.mock(ProducerInterceptor.class);
+    var first = new AtomicBoolean(true);
+    Mockito.when(poison.onSend(ArgumentMatchers.any()))
         .thenAnswer(
             call -> {
               ProducerRecord<String, String> record = call.getArgument(0);
@@ -397,7 +404,7 @@ class RivalIntegrationTest {
                 return record;
               }
               var task = JSON.readTree(record.value());
-              ((tools.jackson.databind.node.ObjectNode) task.path("task")).put("firstDay", 0);
+              ((ObjectNode) task.path("task")).put("firstDay", 0);
               return new ProducerRecord<>(record.topic(), record.key(), task.toString());
             });
     kafka.setProducerInterceptor(poison);
@@ -531,12 +538,12 @@ class RivalIntegrationTest {
       int count = Collections.frequency(round.partitions().values(), i);
       assertTrue(Math.abs(count - (double) tasks.size() / partitions) < 1, "Partition " + i);
     }
-    var first = java.util.Objects.requireNonNull(tasks.pollFirstEntry()).getValue();
+    var first = Objects.requireNonNull(tasks.pollFirstEntry()).getValue();
     send(RESULTS, JSON.writeValueAsString(first.run()));
     await(() -> runs.get(id).done() == 1);
     jdbc.update("UPDATE rival_run SET touched=now()-interval '3 minutes' WHERE run_id=?", id);
     runs.recover();
-    var pending = new java.util.HashSet<>(tasks.keySet());
+    var pending = new HashSet<>(tasks.keySet());
     await(
         () -> {
           for (var record : consumer.poll(Duration.ofMillis(200))) {
@@ -553,17 +560,14 @@ class RivalIntegrationTest {
     assertEquals("Incompatible rival rules", runs.get(id).failure(), "Rules mismatch");
   }
 
-  private record Round(
-      java.util.NavigableMap<Integer, Work> tasks, Map<Integer, Integer> partitions) {}
+  private record Round(NavigableMap<Integer, Work> tasks, Map<Integer, Integer> partitions) {}
 
   private static Round collect(
-      KafkaConsumer<String, String> consumer,
-      RivalRepository.State state,
-      @org.jspecify.annotations.Nullable String parent)
+      KafkaConsumer<String, String> consumer, RivalRepository.State state, @Nullable String parent)
       throws InterruptedException {
     var id = state.id();
-    var tasks = new java.util.TreeMap<Integer, Work>();
-    var partitions = new java.util.HashMap<Integer, Integer>();
+    var tasks = new TreeMap<Integer, Work>();
+    var partitions = new HashMap<Integer, Integer>();
     await(
         () -> {
           for (var record : consumer.poll(Duration.ofMillis(200))) {
@@ -572,10 +576,8 @@ class RivalIntegrationTest {
                 && state.round() == node.path("round").asInt()) {
               if (parent != null) {
                 var header =
-                    java.util.Objects.requireNonNull(
-                        record.headers().lastHeader(RivalRepository.TRACE));
-                assertEquals(
-                    parent, new String(header.value(), java.nio.charset.StandardCharsets.UTF_8));
+                    Objects.requireNonNull(record.headers().lastHeader(RivalRepository.TRACE));
+                assertEquals(parent, new String(header.value(), StandardCharsets.UTF_8));
               }
               var work = JSON.treeToValue(node, Work.class);
               tasks.put(work.portion(), work);
@@ -606,8 +608,8 @@ class RivalIntegrationTest {
                 "rival-workers",
                 "enable.auto.commit",
                 false),
-            new org.apache.kafka.common.serialization.StringDeserializer(),
-            new org.apache.kafka.common.serialization.StringDeserializer())) {
+            new StringDeserializer(),
+            new StringDeserializer())) {
       await(() -> !probe.partitionsFor(PORTIONS).isEmpty());
       var partitions =
           probe.partitionsFor(PORTIONS).stream()
@@ -619,8 +621,7 @@ class RivalIntegrationTest {
       await(
           () -> {
             for (var record : probe.poll(Duration.ofMillis(200))) {
-              org.junit.jupiter.api.Assertions.assertNull(
-                  record.headers().lastHeader(RivalRepository.TRACE));
+              Assertions.assertNull(record.headers().lastHeader(RivalRepository.TRACE));
             }
             return ends.entrySet().stream()
                 .allMatch(e -> probe.position(e.getKey()) == e.getValue());
@@ -628,7 +629,7 @@ class RivalIntegrationTest {
       // Skip the earlier tests' unconsumed work when restarting the real worker.
       probe.commitSync();
       id = submit("traced");
-      parent = java.util.Objects.requireNonNull(runs.traceparent(id));
+      parent = Objects.requireNonNull(runs.traceparent(id));
       assertTrue(parent.matches("00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}"), parent);
       var state = runs.get(id);
       collect(probe, state, parent);
@@ -657,6 +658,6 @@ class RivalIntegrationTest {
     start(broker.getBootstrapServers());
     worker();
     check(submit("absent"));
-    org.junit.jupiter.api.Assertions.assertTimeout(Duration.ofSeconds(15), app::close);
+    Assertions.assertTimeout(Duration.ofSeconds(15), app::close);
   }
 }

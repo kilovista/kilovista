@@ -19,7 +19,10 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.core.Ordered;
 
 @SuppressWarnings({
   "PMD.UnitTestContainsTooManyAsserts",
@@ -72,10 +75,9 @@ class RunRetentionServiceTest {
     var scheduler = new RunRetentionScheduler(service());
     when(repository.expiredRuns(any(), any(), anyInt(), anyInt()))
         .thenThrow(new IllegalStateException("database"));
-    assertEquals(org.springframework.core.Ordered.HIGHEST_PRECEDENCE, scheduler.getOrder());
-    org.junit.jupiter.api.Assertions.assertThrows(
-        IllegalStateException.class,
-        () -> scheduler.run(mock(org.springframework.boot.ApplicationArguments.class)));
+    assertEquals(Ordered.HIGHEST_PRECEDENCE, scheduler.getOrder());
+    Assertions.assertThrows(
+        IllegalStateException.class, () -> scheduler.run(mock(ApplicationArguments.class)));
   }
 
   @Test

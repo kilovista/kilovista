@@ -6,6 +6,7 @@ package com.kilovista.rival.internal;
 import com.kilovista.engine.RivalMatch.Game;
 import com.kilovista.result.api.JobResults;
 import com.kilovista.rival.internal.RivalRepository.State;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ForkJoinPool;
@@ -14,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 @RestController
@@ -75,8 +78,8 @@ final class RivalController {
 
     @ExceptionHandler({
       IllegalArgumentException.class,
-      tools.jackson.core.JacksonException.class,
-      org.springframework.http.converter.HttpMessageNotReadableException.class
+      JacksonException.class,
+      HttpMessageNotReadableException.class
     })
     ResponseEntity<Map<String, String>> invalid(Exception error) {
       return invalidGame(error);
@@ -85,7 +88,7 @@ final class RivalController {
 
   private static Game parse(JsonNode body) {
     var seasons = body.path("seasons");
-    var names = java.util.List.of("AUTUMN", "WINTER", "SPRING", "SUMMER");
+    var names = List.of("AUTUMN", "WINTER", "SPRING", "SUMMER");
     for (int i = 0; i < names.size(); i++) {
       validate(seasons.path(i), names.get(i));
     }
@@ -109,8 +112,8 @@ final class RivalController {
 
   @ExceptionHandler({
     IllegalArgumentException.class,
-    tools.jackson.core.JacksonException.class,
-    org.springframework.http.converter.HttpMessageNotReadableException.class
+    JacksonException.class,
+    HttpMessageNotReadableException.class
   })
   ResponseEntity<Map<String, String>> invalid(Exception error) {
     return invalidGame(error);

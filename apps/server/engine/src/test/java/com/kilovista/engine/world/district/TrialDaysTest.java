@@ -17,6 +17,7 @@ import com.kilovista.engine.world.district.CampaignPhysics.Settings;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -67,8 +68,7 @@ class TrialDaysTest {
     }
   }
 
-  private static double mean(
-      List<WorldDay> days, java.util.function.ToDoubleFunction<WorldDay> value) {
+  private static double mean(List<WorldDay> days, ToDoubleFunction<WorldDay> value) {
     return days.stream().mapToDouble(value).average().orElseThrow();
   }
 

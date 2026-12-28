@@ -3,6 +3,7 @@
 
 package com.kilovista.engine.world.district;
 
+import com.kilovista.engine.world.WorldTime;
 import com.kilovista.engine.world.district.CampaignPhysics.Day;
 import com.kilovista.engine.world.district.CommunityBattery.Load;
 
@@ -27,7 +28,7 @@ record FinaleEvent(int secondCarPercent, int squareKw, int homes) {
     for (int i = 0; i < sub.length; i++) {
       double load = publicLoad(i);
       sub[i] = new Load(sub[i].watts() + load, sub[i].base());
-      bill += load / 4000 * com.kilovista.engine.world.WorldTime.ratePerKwh(i);
+      bill += load / 4000 * WorldTime.ratePerKwh(i);
     }
     return new Day(
         d.a(),

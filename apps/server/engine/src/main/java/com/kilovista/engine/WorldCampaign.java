@@ -9,6 +9,7 @@ import com.kilovista.engine.world.district.CampaignPlanner;
 import com.kilovista.engine.world.district.Finale;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 import org.jspecify.annotations.Nullable;
 
 /** Entry point for read-only Riverside calculations. */
@@ -78,7 +79,7 @@ public final class WorldCampaign {
       return CampaignPlanner.fee(items, spread);
     }
 
-    public java.util.function.IntFunction<Day> draws() {
+    public IntFunction<Day> draws() {
       return new CampaignPlanner().draws(Season.valueOf(season), items, full, spread);
     }
   }

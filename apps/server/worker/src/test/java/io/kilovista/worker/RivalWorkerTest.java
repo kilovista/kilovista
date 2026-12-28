@@ -7,10 +7,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.micrometer.observation.ObservationRegistry;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -24,7 +31,7 @@ class RivalWorkerTest {
   @Test
   void runtimeExcludesWebAndJdbc() {
     for (var type :
-        java.util.List.of(
+        List.of(
             "org.springframework.web.client.RestClient",
             "jakarta.servlet.Servlet",
             "org.springframework.jdbc.core.JdbcTemplate",
@@ -35,7 +42,7 @@ class RivalWorkerTest {
 
   @Test
   void startsWithoutWebOrDatabase() {
-    org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+    Assertions.assertDoesNotThrow(
         () ->
             RivalWorker.main(
                 new String[] {
@@ -47,12 +54,12 @@ class RivalWorkerTest {
   @Test
   @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
   void propagatesRejectedAcknowledgement() {
-    var acknowledged = new java.util.concurrent.atomic.AtomicBoolean();
+    var acknowledged = new AtomicBoolean();
     var kafka =
         new KafkaTemplate<String, String>(new DefaultKafkaProducerFactory<>(Map.of())) {
           @Override
           public CompletableFuture<SendResult<String, String>> send(
-              String topic, @org.jspecify.annotations.Nullable String payload) {
+              String topic, @Nullable String payload) {
             assertEquals("rival.results", topic, "Result destination");
             if (acknowledged.get()) {
               return CompletableFuture.completedFuture(null);
@@ -63,9 +70,9 @@ class RivalWorkerTest {
     var worker =
         new RivalWorker(
             kafka,
-            new org.springframework.boot.kafka.autoconfigure.KafkaProperties(),
-            new org.springframework.kafka.config.KafkaListenerEndpointRegistry(),
-            io.micrometer.observation.ObservationRegistry.NOOP);
+            new KafkaProperties(),
+            new KafkaListenerEndpointRegistry(),
+            ObservationRegistry.NOOP);
     worker.connect();
     worker.compute("expired", 0);
     assertNotNull(worker.retries(), "A failed send must be retried");

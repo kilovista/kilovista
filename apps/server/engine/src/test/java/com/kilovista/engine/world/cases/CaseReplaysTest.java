@@ -104,8 +104,7 @@ class CaseReplaysTest {
         choice.series().get("loadW"),
         "Meter");
     for (var car : r.cars()) {
-      var row =
-          java.util.Objects.requireNonNull(choice.series().get("car" + car.visit().id() + "Wh"));
+      var row = Objects.requireNonNull(choice.series().get("car" + car.visit().id() + "Wh"));
       assertEquals(Math.round(car.deliveredWh()), row.getLast(), "Departure energy");
       assertEquals(
           car.missingWh() == 0, row.getLast() >= car.visit().needWh(), "Displayed readiness");
@@ -143,7 +142,7 @@ class CaseReplaysTest {
     var choices = WorldCases.replay("east-west-roof").choices();
     var south = choices.get(7).scores().get(2);
     var cable = choices.get(9).scores().getFirst();
-    var west = java.util.Objects.requireNonNull(choices.get(12).series().get("madeW"));
+    var west = Objects.requireNonNull(choices.get(12).series().get("madeW"));
     assertAll(
         () -> assertEquals(.4088, south.value(), .00005, "Dinner share"),
         () -> assertEquals(46177, Math.round(cable.value()), "Export W"),
@@ -199,7 +198,7 @@ class CaseReplaysTest {
                       List.of(r.bread(), r.vans(), r.bill()));
               assertEquals(
                   Math.round(1000 * (r.busy().needKwh() - r.busy().unmetKwh())),
-                  java.util.Objects.requireNonNull(choice.series().get("vansWh")).getLast(),
+                  Objects.requireNonNull(choice.series().get("vansWh")).getLast(),
                   "Vans");
             }));
   }
@@ -235,7 +234,7 @@ class CaseReplaysTest {
     assertEquals(night.evening().call(), choice.details().get("callStep"), "Call");
     assertEquals(
         Math.round(1000 * night.morning()),
-        java.util.Objects.requireNonNull(choice.series().get("batteryWh")).getLast(),
+        Objects.requireNonNull(choice.series().get("batteryWh")).getLast(),
         "Morning");
   }
 }

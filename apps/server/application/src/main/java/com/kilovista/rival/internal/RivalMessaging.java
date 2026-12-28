@@ -4,11 +4,13 @@
 package com.kilovista.rival.internal;
 
 import com.kilovista.engine.RivalMatch.Work;
+import java.time.Duration;
 import org.apache.kafka.clients.ClientDnsLookup;
 import org.apache.kafka.clients.ClientUtils;
 import org.apache.kafka.common.config.ConfigException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
+import org.springframework.context.Lifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -74,7 +76,7 @@ record RivalMessaging(
       // Compose may start the broker later. Retry on the next sweep.
       return;
     }
-    listeners.getListenerContainers().forEach(org.springframework.context.Lifecycle::start);
-    publications.resubmitIncompletePublicationsOlderThan(java.time.Duration.ofSeconds(15));
+    listeners.getListenerContainers().forEach(Lifecycle::start);
+    publications.resubmitIncompletePublicationsOlderThan(Duration.ofSeconds(15));
   }
 }

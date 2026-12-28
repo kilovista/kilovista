@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 public final class PvSpaReferenceCases {
   private PvSpaReferenceCases() {}
@@ -69,9 +70,7 @@ public final class PvSpaReferenceCases {
       if (stream == null) {
         throw new IllegalStateException("Missing SPA reference: " + path);
       }
-      return tools.jackson.databind.json.JsonMapper.builder()
-          .build()
-          .readTree(stream.readAllBytes());
+      return JsonMapper.builder().build().readTree(stream.readAllBytes());
     } catch (IOException exception) {
       throw new IllegalStateException("Cannot read SPA reference", exception);
     }

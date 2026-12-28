@@ -10,8 +10,10 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 
 /** Visit every legal prefix. Physics depends only on the season and current choices. */
 final class CampaignSearch {
@@ -131,7 +133,7 @@ final class CampaignSearch {
 
   private final int minimum;
 
-  private final java.util.function.Consumer<Year> visitor;
+  private final Consumer<Year> visitor;
 
   private Optional<Year> eleven = Optional.empty();
 
@@ -157,7 +159,7 @@ final class CampaignSearch {
     this(prices, options, winnersOnly, 0, y -> {});
   }
 
-  static CampaignSearch rival(java.util.function.Consumer<Year> visitor) {
+  static CampaignSearch rival(Consumer<Year> visitor) {
     return new CampaignSearch(
         WorldCampaignTable.PRICES,
         prepare(new CampaignPhysics(WorldCampaignTable.SEED), WorldCampaignTable.BATTERY),
@@ -166,7 +168,7 @@ final class CampaignSearch {
         visitor);
   }
 
-  void contenders(int threshold, java.util.function.Consumer<Year> accept) {
+  void contenders(int threshold, Consumer<Year> accept) {
     new CampaignSearch(prices, options, false, threshold, accept);
   }
 
@@ -175,7 +177,7 @@ final class CampaignSearch {
       List<List<Choice>> options,
       boolean winnersOnly,
       int minimum,
-      java.util.function.Consumer<Year> visitor) {
+      Consumer<Year> visitor) {
     this.minimum = minimum;
     this.visitor = visitor;
     this.options = options;
@@ -401,7 +403,7 @@ final class CampaignSearch {
   }
 
   Year rule(int mask) {
-    return java.util.Objects.requireNonNull(best.get(mask));
+    return Objects.requireNonNull(best.get(mask));
   }
 
   private void countTiming(int owned) {

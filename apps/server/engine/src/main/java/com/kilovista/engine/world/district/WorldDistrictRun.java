@@ -13,6 +13,7 @@ import com.kilovista.engine.world.WorldScenario.Timers;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /** One day. Costs combine individual house import bills and one common block meter. */
@@ -63,7 +64,7 @@ public record WorldDistrictRun(
     return forecast(scenario, season, candidate, timerA, timerB).apply(day);
   }
 
-  static java.util.function.Function<WorldDay, WorldDistrictRun> forecast(
+  static Function<WorldDay, WorldDistrictRun> forecast(
       WorldScenario scenario, Season season, Campaign candidate, Timers timerA, Timers timerB) {
     return regional(scenario, season, candidate, candidate, timerA, timerB);
   }
@@ -106,7 +107,7 @@ public record WorldDistrictRun(
       WorldEstate right,
       ApartmentBlock block,
       WorldDistrictRun forecast)
-      implements java.util.function.Function<WorldDay, WorldDistrictRun> {
+      implements Function<WorldDay, WorldDistrictRun> {
     BlockRun parking(WorldDay day) {
       return BlockRun.seasonal(
           block,

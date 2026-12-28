@@ -3,6 +3,9 @@
 
 package com.kilovista.engine.world;
 
+import java.util.Arrays;
+import java.util.stream.IntStream;
+
 /**
  * Transformer-only replay for campaign estates without home batteries. Keep the radial solve's
  * addition order and the meter's compensated solar sum.
@@ -32,7 +35,7 @@ public final class EstateReplay {
     this.forecast = forecast;
     starts = WorldSchedule.starts(estate, forecast);
     this.season = season;
-    ghi = java.util.stream.IntStream.range(0, WorldTime.STEPS).mapToDouble(season::ghi).toArray();
+    ghi = IntStream.range(0, WorldTime.STEPS).mapToDouble(season::ghi).toArray();
     this.city = city;
     order =
         RadialGrid.reverseOrder(estate.houses().size()).stream()
@@ -88,7 +91,7 @@ public final class EstateReplay {
     for (int i = 0; i < solar.length; i++) {
       solar[i] -= errors[i];
     }
-    return new Meter(watts, solar, ready, java.util.Arrays.stream(bills).sum());
+    return new Meter(watts, solar, ready, Arrays.stream(bills).sum());
   }
 
   private double[] transformer(double[]... flow) {

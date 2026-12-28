@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.kilovista.engine.RandomCases;
 import com.kilovista.engine.RandomCases.IntRange;
+import com.kilovista.engine.world.Campaign;
 import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldRun;
 import com.kilovista.engine.world.WorldTime;
@@ -18,6 +19,7 @@ import com.kilovista.engine.world.district.CampaignPhysics.Settings;
 import com.kilovista.engine.world.district.CampaignPhysics.SiteFlow;
 import com.kilovista.engine.world.district.CampaignSearch.Choice;
 import com.kilovista.engine.world.district.CommunityBattery.Load;
+import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -32,7 +34,7 @@ class CampaignTest {
           () -> assertEquals(1, days.getLast().sun(), "Clear sky"),
           () ->
               assertEquals(
-                  com.kilovista.engine.world.Campaign.RIVERSIDE.tripLimit(season),
+                  Campaign.RIVERSIDE.tripLimit(season),
                   days.getLast().tripFactor(),
                   "Published trip stress"),
           () ->
@@ -277,7 +279,7 @@ class CampaignTest {
             CampaignPhysics.BAT_A,
             true,
             true,
-            new Outcome(1.1, 1, false, 10, 0, 0, 0, 0, java.util.List.of()));
+            new Outcome(1.1, 1, false, 10, 0, 0, 0, 0, List.of()));
     int left = choice.balance(prices, 0, 0);
     assertAll(
         () -> assertEquals(56, left, "Fee after purchase"),
@@ -315,12 +317,11 @@ class CampaignTest {
     var checks = WorldCampaignTable.checks(first);
     // Minimal winners reach the loading limit.
     assertEquals(
-        java.util.List.of(true, true, true, false, true, true),
+        List.of(true, true, true, false, true, true),
         checks.stream().map(WorldCampaignTable.Check::held).toList(),
         checks.toString());
     assertEquals(
-        java.util.List.of(
-            101, 105, 113, 124, 197, 201, 209, 220, 295, 299, 307, 316, 391, 395, 403, 412),
+        List.of(101, 105, 113, 124, 197, 201, 209, 220, 295, 299, 307, 316, 391, 395, 403, 412),
         first.minimal().stream().map(CampaignSearch.Year::owned).sorted().toList(),
         "Minimal winning equipment");
     double peak =

@@ -10,6 +10,7 @@ import com.kilovista.engine.world.WorldScenario.Timers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /** Evaluate all 48 runs without rounding the loading ratios. */
 final class WorldSeasonSweep {
@@ -40,7 +41,7 @@ final class WorldSeasonSweep {
         IntStream.range(0, 96)
             .filter(i -> i < 16 || i >= 88)
             .mapToObj(steps::get)
-            .flatMap(s -> java.util.stream.Stream.of(s.estateA(), s.estateB()))
+            .flatMap(s -> Stream.of(s.estateA(), s.estateB()))
             .filter(s -> s.transformerW() < 0)
             .mapToDouble(s -> s.transformerRatio())
             .max()

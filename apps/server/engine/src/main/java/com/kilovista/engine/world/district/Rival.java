@@ -16,12 +16,15 @@ import com.kilovista.engine.world.district.Finale.Slice;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.ForkJoinPool;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -186,7 +189,7 @@ public final class Rival {
   }
 
   static Scores get(Map<Finale, Scores> scores, Finale p) {
-    return java.util.Objects.requireNonNull(scores.get(p));
+    return Objects.requireNonNull(scores.get(p));
   }
 
   public void validate(Game game) {
@@ -310,9 +313,9 @@ public final class Rival {
         high = scores.values().stream().mapToInt(r -> r.count(1000)).max().orElseThrow();
         break;
       }
-      var keep = new java.util.HashSet<>(qualified);
+      var keep = new HashSet<>(qualified);
       plans = plans.stream().filter(p -> keep.contains(p) || fits(year, p)).toList();
-      scores.keySet().retainAll(new java.util.HashSet<>(plans));
+      scores.keySet().retainAll(new HashSet<>(plans));
       high = scores.values().stream().mapToInt(r -> r.count(end)).max().orElseThrow();
       first = end + 1;
     }
@@ -371,7 +374,7 @@ public final class Rival {
         ranked.stream()
             .filter(p -> counts[p.index()] >= best - TIE && (floor < PERFECT || reachable(p)))
             .toList();
-    java.util.function.Consumer<Year> consider =
+    Consumer<Year> consider =
         y -> {
           for (var p : shortlist) {
             int safe = counts[p.index()];

@@ -3,6 +3,8 @@
 
 package com.kilovista.result.internal;
 
+import com.kilovista.result.api.JobResults;
+import jakarta.annotation.PreDestroy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
@@ -23,13 +25,13 @@ class RunProgressConfiguration implements WebMvcConfigurer {
     config.setTaskExecutor(writers).setDefaultTimeout(0);
   }
 
-  @jakarta.annotation.PreDestroy
+  @PreDestroy
   void close() {
     writers.close();
   }
 
   @Bean
-  com.kilovista.result.api.JobResults jobResults(
+  JobResults jobResults(
       JdbcTemplate jdbc, RunProgressRepository events, RunProgressStreamService streams) {
     return new StoredJobResults(jdbc, events, streams);
   }

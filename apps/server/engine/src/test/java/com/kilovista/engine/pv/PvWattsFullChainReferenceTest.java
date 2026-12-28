@@ -9,6 +9,7 @@ import com.kilovista.engine.pv.PvWattsFullChainReferenceCases.Case;
 import com.kilovista.engine.pv.PvWattsFullChainReferenceCases.Values;
 import java.util.Objects;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -20,7 +21,7 @@ class PvWattsFullChainReferenceTest {
   @ParameterizedTest(name = "{index}: {0}")
   @MethodSource("cases")
   void matchesPvlibAtMinuteMidpoints(Case evidence) {
-    org.junit.jupiter.api.Assertions.assertAll(evidence.id(), () -> compareChain(evidence));
+    Assertions.assertAll(evidence.id(), () -> compareChain(evidence));
   }
 
   private static void compareChain(Case evidence) {

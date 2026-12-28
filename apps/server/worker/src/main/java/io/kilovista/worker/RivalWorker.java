@@ -6,6 +6,7 @@ package io.kilovista.worker;
 import com.kilovista.engine.RivalMatch.Work;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
+import java.time.Duration;
 import java.util.Objects;
 import org.apache.kafka.clients.ClientDnsLookup;
 import org.apache.kafka.clients.ClientUtils;
@@ -13,6 +14,7 @@ import org.apache.kafka.common.config.ConfigException;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
+import org.springframework.context.Lifecycle;
 import org.springframework.context.annotation.Bean;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
@@ -45,7 +47,7 @@ public record RivalWorker(
       // Compose may start the broker later. Retry on the next sweep.
       return;
     }
-    listeners.getListenerContainers().forEach(org.springframework.context.Lifecycle::start);
+    listeners.getListenerContainers().forEach(Lifecycle::start);
   }
 
   public static void main(String[] args) {
@@ -56,7 +58,7 @@ public record RivalWorker(
   public void compute(String message, @Header(KafkaHeaders.RECEIVED_TIMESTAMP) long timestamp) {
     // Match the server's two-minute reissue interval in RivalRepository.recover().
     long waited = System.currentTimeMillis() - timestamp;
-    if (waited > java.time.Duration.ofMinutes(2).toMillis()) {
+    if (waited > Duration.ofMinutes(2).toMillis()) {
       return;
     }
     var work = JSON.readValue(message, Work.class);

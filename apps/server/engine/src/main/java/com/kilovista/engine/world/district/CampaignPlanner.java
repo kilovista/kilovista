@@ -8,6 +8,7 @@ import static com.kilovista.engine.world.district.WorldCampaignTable.ITEMS;
 import static com.kilovista.engine.world.district.WorldCampaignTable.PRICES;
 import static com.kilovista.engine.world.district.WorldCampaignTable.SEED;
 
+import com.kilovista.engine.RivalMatch;
 import com.kilovista.engine.WorldCampaign.Bill;
 import com.kilovista.engine.WorldCampaign.Day;
 import com.kilovista.engine.WorldCampaign.Plan;
@@ -23,6 +24,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 
 /** Riverside decisions for a single season, independent of the player's cash history. */
@@ -49,7 +51,7 @@ public final class CampaignPlanner {
               campaign.panelShare(season)));
     }
     return new Rules(
-        com.kilovista.engine.RivalMatch.VERSION,
+        RivalMatch.VERSION,
         Collections.unmodifiableMap(prices),
         PRICES.reserve(),
         PRICES.fee(),
@@ -90,8 +92,7 @@ public final class CampaignPlanner {
     return spread && coordination != CampaignPhysics.BOTH ? PRICES.fee() : 0;
   }
 
-  public java.util.function.IntFunction<Day> draws(
-      Season season, List<String> items, boolean full, boolean spread) {
+  public IntFunction<Day> draws(Season season, List<String> items, boolean full, boolean spread) {
     int owned = equipment(items);
     var settings = new CampaignPhysics.Settings(season, owned & CampaignPhysics.BOTH, full, spread);
     var preview = physics.draws(settings, owned, BATTERY);

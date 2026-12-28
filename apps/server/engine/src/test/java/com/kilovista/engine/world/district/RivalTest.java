@@ -12,9 +12,13 @@ import com.kilovista.engine.world.district.Finale.Portion;
 import com.kilovista.engine.world.district.Rival.Game;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ForkJoinPool;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class RivalTest {
@@ -44,17 +48,14 @@ class RivalTest {
   private static final class Sample {
     private static final Rival ENGINE = new Rival();
 
-    private static final java.util.Map<Finale, Finale.Scores> SCORES = evaluate();
+    private static final Map<Finale, Finale.Scores> SCORES = evaluate();
 
     private static final List<Rival.Candidate> LEADERS = ENGINE.leaders(SCORES);
 
-    private static java.util.Map<Finale, Finale.Scores> evaluate() {
+    private static Map<Finale, Finale.Scores> evaluate() {
       try (var pool = new ForkJoinPool(4)) {
         return Finale.evaluate(
-            java.util.stream.IntStream.range(0, 16384)
-                .filter(i -> (i & 14) != 14)
-                .mapToObj(Finale::plan)
-                .toList(),
+            IntStream.range(0, 16384).filter(i -> (i & 14) != 14).mapToObj(Finale::plan).toList(),
             1,
             1000,
             pool);
@@ -146,7 +147,7 @@ class RivalTest {
     var y = engine.year(player);
     var best =
         Sample.SCORES.keySet().stream()
-            .sorted(java.util.Comparator.comparingInt(Finale::index))
+            .sorted(Comparator.comparingInt(Finale::index))
             .filter(
                 p -> {
                   try {
@@ -156,12 +157,12 @@ class RivalTest {
                     return false;
                   }
                 })
-            .max(java.util.Comparator.comparingInt(p -> Rival.get(Sample.SCORES, p).count(1000)))
+            .max(Comparator.comparingInt(p -> Rival.get(Sample.SCORES, p).count(1000)))
             .orElseThrow();
     var second = engine.choose(Rival.game(y, best), Sample.LEADERS, Sample.SCORES);
     var spreadLeaders =
         Sample.LEADERS.stream().filter(c -> c.game().seasons().getFirst().spread()).toList();
-    org.junit.jupiter.api.Assertions.assertAll(
+    Assertions.assertAll(
         () -> verifySpread(Rival.game(y, best), spreadLeaders.getFirst()),
         () -> verifySpread(Rival.game(y, best), spreadLeaders.getLast()),
         () -> assertEquals("FINALE", first.stage(), "First retry"),
@@ -186,7 +187,7 @@ class RivalTest {
     var late = new Game(List.of(new Finale(4, false, true), q, q, q), q);
     var battery = new Finale(4, false, false);
     var omitted = new Game(List.of(new Finale(4, false, true), battery, battery, battery), battery);
-    org.junit.jupiter.api.Assertions.assertAll(
+    Assertions.assertAll(
         () -> assertEquals(82, Sample.ENGINE.year(early).spent(), "One fee"),
         () -> assertEquals(11, early.distance(late), "One shifted purchase"),
         () -> assertEquals(22, early.distance(omitted), "One omitted purchase"));

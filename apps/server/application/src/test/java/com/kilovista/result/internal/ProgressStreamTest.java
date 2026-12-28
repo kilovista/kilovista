@@ -14,15 +14,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.kilovista.result.api.RunStatus;
+import com.kilovista.rival.internal.RivalProgressFixture;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
@@ -50,9 +53,8 @@ class ProgressStreamTest {
     RunProgressStreamService streams =
         new RunProgressStreamService(repository, Duration.ZERO, Duration.ZERO);
     mvc =
-        com.kilovista.rival.internal.RivalProgressFixture.create(
-            new StoredJobResults(
-                mock(org.springframework.jdbc.core.JdbcTemplate.class), repository, streams),
+        RivalProgressFixture.create(
+            new StoredJobResults(mock(JdbcTemplate.class), repository, streams),
             repository::status);
   }
 
@@ -308,13 +310,10 @@ class ProgressStreamTest {
 
   @Test
   void invalidProgressBoundsAreRejectedBeforeQuerying() {
-    var events = new RunProgressRepository(mock(org.springframework.jdbc.core.JdbcTemplate.class));
-    org.junit.jupiter.api.Assertions.assertThrows(
-        IllegalArgumentException.class, () -> events.reserveResetId(ID, -1));
-    org.junit.jupiter.api.Assertions.assertThrows(
-        IllegalArgumentException.class, () -> events.findAfter(ID, -1, 1));
-    org.junit.jupiter.api.Assertions.assertThrows(
-        IllegalArgumentException.class, () -> events.findAfter(ID, 0, 0));
+    var events = new RunProgressRepository(mock(JdbcTemplate.class));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> events.reserveResetId(ID, -1));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> events.findAfter(ID, -1, 1));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> events.findAfter(ID, 0, 0));
   }
 
   private static String running() {

@@ -10,6 +10,7 @@ import com.kilovista.result.api.JobResults;
 import com.kilovista.result.api.RunStatus;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 public final class ContractProgress {
   static final RunProgressEvent.Parameters PARAMETERS =
@@ -24,8 +25,6 @@ public final class ContractProgress {
     var event = new RunProgressEvent(id, 1, RunStatus.COMPLETED, 1, 1, PARAMETERS);
     when(repository.findAfter(id, 0, 100)).thenReturn(List.of(event));
     return new StoredJobResults(
-        mock(org.springframework.jdbc.core.JdbcTemplate.class),
-        repository,
-        new RunProgressStreamService(repository));
+        mock(JdbcTemplate.class), repository, new RunProgressStreamService(repository));
   }
 }

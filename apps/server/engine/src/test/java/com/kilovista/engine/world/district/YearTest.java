@@ -9,11 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.kilovista.engine.RandomCases;
 import com.kilovista.engine.RandomCases.IntRange;
 import com.kilovista.engine.RivalMatch;
+import com.kilovista.engine.WorldCampaign;
 import com.kilovista.engine.world.district.Rival.Game;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ForkJoinPool;
 import java.util.stream.IntStream;
@@ -157,8 +160,8 @@ class YearTest {
   }
 
   private static boolean affordable(CampaignSearch.Year year, Finale p) {
-    var rules = com.kilovista.engine.WorldCampaign.rules();
-    var prices = new java.util.HashMap<>(rules.prices());
+    var rules = WorldCampaign.rules();
+    var prices = new HashMap<>(rules.prices());
     prices.put("TS", rules.finale().prices().TS());
     prices.put("WA", rules.finale().prices().WA());
     prices.put("WB", rules.finale().prices().WB());
@@ -166,7 +169,7 @@ class YearTest {
     int cost =
         items(p).stream()
             .filter(i -> !owned.contains(i))
-            .mapToInt(i -> java.util.Objects.requireNonNull(prices.get(i)))
+            .mapToInt(i -> Objects.requireNonNull(prices.get(i)))
             .sum();
     return year.spent() + cost + (p.spread() ? rules.finale().spreadFee() : 0)
         <= WorldCampaignTable.PRICES.annual() + rules.finale().grant();

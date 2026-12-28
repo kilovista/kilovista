@@ -18,7 +18,9 @@ import com.kilovista.engine.world.WorldScenario;
 import com.kilovista.engine.world.WorldScenario.Timers;
 import com.kilovista.engine.world.WorldTime;
 import com.kilovista.engine.world.district.WorldDistrictRun.Site;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -114,7 +116,7 @@ class WorldSeasonTest {
   }
 
   private static int firstCharge(WorldRun run, int id) {
-    return java.util.stream.IntStream.range(0, 96)
+    return IntStream.range(0, 96)
         .filter(i -> run.steps().get(i).houses().get(id).power().chargingW() > 0)
         .findFirst()
         .orElseThrow();
@@ -203,7 +205,7 @@ class WorldSeasonTest {
             "46.0% 19:00 import | 49.5% 23:15 import | 46.5% 19:00 import"
                 + " | 10.2% 23:30 import | A 44.1% 13:45 export | 141/141 | 3154.26");
     var actual =
-        java.util.Arrays.stream(Season.values())
+        Arrays.stream(Season.values())
             .map(s -> WorldDistrictRun.simulate(SCENARIO, s, s.forecast()))
             .map(SeasonForecastRow::row)
             .toList();

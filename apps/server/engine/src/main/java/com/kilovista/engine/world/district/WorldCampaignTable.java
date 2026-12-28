@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.IntStream;
 
 /** Exhaustive campaign report. */
 public final class WorldCampaignTable {
@@ -139,9 +140,7 @@ public final class WorldCampaignTable {
         out,
         "Spread",
         search.example(
-            java.util.stream.IntStream.range(0, 4)
-                .mapToObj(index -> search.choice(index, 0, true, true))
-                .toList()));
+            IntStream.range(0, 4).mapToObj(index -> search.choice(index, 0, true, true)).toList()));
     example(out, "BS", search.rule(16));
   }
 

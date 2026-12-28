@@ -5,8 +5,12 @@ package com.kilovista.engine.world;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
+import java.util.stream.Collectors;
 
 /** Campaign days, ordered by adoption. */
 public enum Season {
@@ -17,10 +21,10 @@ public enum Season {
 
   private static final double CLOUDY_MIDPOINT = .375;
 
-  private static final java.util.Map<Season, List<Double>> CLEAR_SKY =
-      java.util.Arrays.stream(values())
+  private static final Map<Season, List<Double>> CLEAR_SKY =
+      Arrays.stream(values())
           .collect(
-              java.util.stream.Collectors.toUnmodifiableMap(
+              Collectors.toUnmodifiableMap(
                   s -> s,
                   s -> ClearSky.clearSkyGhi(s.start(), WorldTime.STEP_SECONDS, WorldTime.STEPS)));
 
@@ -49,7 +53,7 @@ public enum Season {
   }
 
   public double ghi(int step) {
-    return java.util.Objects.requireNonNull(CLEAR_SKY.get(this)).get(step);
+    return Objects.requireNonNull(CLEAR_SKY.get(this)).get(step);
   }
 
   public WorldDay forecast() {

@@ -4,6 +4,7 @@
 package com.kilovista.engine.world;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -78,7 +79,7 @@ public final class RadialGrid {
       w = new double[count];
       reactiveVar = new double[count];
       squared = new double[count];
-      ratios = new ArrayList<>(java.util.Collections.nCopies(count, 0.0));
+      ratios = new ArrayList<>(Collections.nCopies(count, 0.0));
     }
 
     void add(int index, double power, double reactive) {

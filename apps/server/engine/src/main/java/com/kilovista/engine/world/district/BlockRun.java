@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
+import java.util.function.IntToDoubleFunction;
 import java.util.stream.IntStream;
 
 record BlockRun(List<BlockStep> steps, List<CarResult> cars, double cost) {
@@ -65,8 +66,8 @@ record BlockRun(List<BlockStep> steps, List<CarResult> cars, double cost) {
       ApartmentBlock block,
       Instant start,
       WorldScenario scenario,
-      java.util.function.IntToDoubleFunction ghi,
-      java.util.function.IntToDoubleFunction outdoor,
+      IntToDoubleFunction ghi,
+      IntToDoubleFunction outdoor,
       WorldDay day,
       double limit) {
     var steps = new ArrayList<BlockStep>();

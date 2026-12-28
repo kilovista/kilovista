@@ -14,6 +14,7 @@ import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldDay;
 import com.kilovista.engine.world.WorldTime;
 import com.kilovista.engine.world.district.CampaignPhysics.Preview;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
@@ -21,11 +22,16 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ForkJoinPool;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import jdk.jfr.Event;
+import jdk.jfr.Label;
+import jdk.jfr.Name;
+import jdk.jfr.StackTrace;
 
 /**
  * One installed kit and timer setting. Equipment bits from least significant are coordination A/B,
@@ -129,8 +135,8 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
   }
 
   public static WorldCampaign.Weather weather(int seed) {
-    var temperatures = new java.util.ArrayList<Double>(DAYS);
-    var sun = new java.util.ArrayList<Double>(DAYS);
+    var temperatures = new ArrayList<Double>(DAYS);
+    var sun = new ArrayList<Double>(DAYS);
     for (int i = 1; i <= DAYS; i++) {
       var season = season(i);
       var day = trial(season, seed, i);
@@ -314,14 +320,14 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
     return merge(days, work.stream().map(t -> t.join()).toList());
   }
 
-  @jdk.jfr.Name("kilovista.RivalPortion")
-  @jdk.jfr.StackTrace(false)
+  @Name("kilovista.RivalPortion")
+  @StackTrace(false)
   @SuppressWarnings("UnusedVariable") // JFR reads the payload directly.
-  private static final class PortionEvent extends jdk.jfr.Event {
-    @jdk.jfr.Label("Plans")
+  private static final class PortionEvent extends Event {
+    @Label("Plans")
     private final int plans;
 
-    @jdk.jfr.Label("Days")
+    @Label("Days")
     private final int days;
 
     PortionEvent(int plans, int days) {
@@ -364,7 +370,7 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
           .map(
               p -> {
                 var codes = new StringBuilder();
-                for (byte cause : java.util.Objects.requireNonNull(scores.get(p)).causes) {
+                for (byte cause : Objects.requireNonNull(scores.get(p)).causes) {
                   codes.append(CODES.charAt(cause));
                 }
                 return new Slice(p, firstDay, codes.toString());
@@ -401,7 +407,7 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
       var p = new FinalePhysics(FinaleEvent.CITY, season, first.equipment, first.mode());
       var output = new Scores[16384];
       for (var plan : plans) {
-        output[plan.index()] = java.util.Objects.requireNonNull(scores.get(plan));
+        output[plan.index()] = Objects.requireNonNull(scores.get(plan));
       }
       for (int n = List.of(Season.values()).indexOf(season); n < days; n += 4) {
         if (n + 1 < start) {

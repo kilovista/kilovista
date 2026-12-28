@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -92,7 +93,7 @@ class BalanceReportTest {
             "insert into results select " + i + ",day,if(day<=" + SAFE.get(i) + ",0,2) from days");
       }
       var page = BalanceReport.report(sql, Path.of("src/tuning/resources"));
-      org.junit.jupiter.api.Assertions.assertAll(
+      Assertions.assertAll(
           () -> checkDays(page),
           () -> checkItems(page),
           () -> checkCampaigns(page),

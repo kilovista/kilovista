@@ -7,15 +7,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 
 import com.kilovista.result.api.JobResults;
+import io.micrometer.observation.ObservationRegistry;
+import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 
 class RivalAdmissionTest {
-  private static org.springframework.test.web.servlet.MockMvc mvc() {
+  private static MockMvc mvc() {
     var results = mock(JobResults.class);
     var runs =
         new RivalRepository(
@@ -24,7 +28,7 @@ class RivalAdmissionTest {
             results,
             mock(ApplicationEventPublisher.class),
             mock(RivalBroker.class),
-            io.micrometer.observation.ObservationRegistry.NOOP);
+            ObservationRegistry.NOOP);
     return MockMvcBuilders.standaloneSetup(new RivalController(runs, results)).build();
   }
 
@@ -33,7 +37,7 @@ class RivalAdmissionTest {
   private static int submit(String key, String finale) throws Exception {
     var body =
         "{\"seed\":1,\"seasons\":["
-            + String.join(",", java.util.Collections.nCopies(4, PLAN))
+            + String.join(",", Collections.nCopies(4, PLAN))
             + "],\"finale\":"
             + finale
             + "}";
@@ -51,7 +55,7 @@ class RivalAdmissionTest {
   @Test
   void rejectsMalformedFinaleFields() throws Exception {
     for (var invalid :
-        java.util.List.of(
+        List.of(
             "{}",
             PLAN.replace("[]", "1"),
             PLAN.replace("[]", "[null]"),
@@ -64,7 +68,7 @@ class RivalAdmissionTest {
 
   @Test
   void rejectsEmptyAndOversizedKeys() throws Exception {
-    for (var invalid : java.util.List.of(" ", "x".repeat(129))) {
+    for (var invalid : List.of(" ", "x".repeat(129))) {
       assertEquals(400, submit(invalid, PLAN), "Key length " + invalid.length());
     }
   }

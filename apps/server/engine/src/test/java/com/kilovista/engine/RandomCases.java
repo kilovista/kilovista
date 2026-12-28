@@ -11,6 +11,7 @@ import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.SplittableRandom;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -89,7 +90,7 @@ public @interface RandomCases {
       for (int i = 0; i < domains.size(); i++) {
         for (var edge : domains.get(i).edges) {
           Object[] row = sample.get();
-          row[i] = java.util.Objects.requireNonNull(edge);
+          row[i] = Objects.requireNonNull(edge);
           rows.add(Arguments.of(row));
         }
       }

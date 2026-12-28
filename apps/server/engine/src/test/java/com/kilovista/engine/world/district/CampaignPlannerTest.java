@@ -9,17 +9,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.kilovista.engine.WorldCampaign;
 import com.kilovista.engine.world.Season;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class CampaignPlannerTest {
   @Test
   void halfNightExamples() {
     var planner = new CampaignPlanner();
-    var summer =
-        planner.plan(Season.SUMMER, java.util.List.of("CA", "BA", "TB", "IA"), false, false);
+    var summer = planner.plan(Season.SUMMER, List.of("CA", "BA", "TB", "IA"), false, false);
     assertAll(
         () ->
             checkPeak(
@@ -74,7 +81,7 @@ class CampaignPlannerTest {
 
   // The digest uses the record representation of these fields.
   private record Day(
-      java.util.Map<String, java.util.List<Double>> sites,
+      Map<String, List<Double>> sites,
       long carsReady,
       int carsTotal,
       String worstSite,
@@ -101,7 +108,7 @@ class CampaignPlannerTest {
     // Digest of every plan, in season, mask and mode order.
     int[] total = new int[3];
     int[] held = new int[3];
-    var digest = java.security.MessageDigest.getInstance("SHA-256");
+    var digest = MessageDigest.getInstance("SHA-256");
     for (var season : Season.values()) {
       for (int mask = 0; mask <= CampaignPhysics.ALL; mask++) {
         for (int mode = 0; mode < 4; mode++) {
@@ -119,21 +126,17 @@ class CampaignPlannerTest {
                   + plan.gridStar()
                   + "|"
                   + plan.carsStar();
-          digest.update(baseline.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+          digest.update(baseline.getBytes(StandardCharsets.UTF_8));
         }
       }
     }
     assertAll(
-        () ->
-            org.junit.jupiter.api.Assertions.assertArrayEquals(
-                new int[] {3832, 724, 3636}, total, "Risk"),
-        () ->
-            org.junit.jupiter.api.Assertions.assertArrayEquals(
-                new int[] {3832, 224, 0}, held, "Held"),
+        () -> Assertions.assertArrayEquals(new int[] {3832, 724, 3636}, total, "Risk"),
+        () -> Assertions.assertArrayEquals(new int[] {3832, 224, 0}, held, "Held"),
         () ->
             assertEquals(
                 "6fe0503debe4246e9a027a7d84ad131715b4a21d7fcbe68d196503b4f2b190c9",
-                java.util.HexFormat.of().formatHex(digest.digest()),
+                HexFormat.of().formatHex(digest.digest()),
                 "Before hard days"));
   }
 
@@ -174,14 +177,14 @@ class CampaignPlannerTest {
                                 planner.plan(season.name(), WorldCampaignTable.ITEMS, true, true)))
                 .toList();
         var first = Objects.requireNonNull(requests.getFirst().get());
-        var results = new java.util.ArrayList<WorldCampaign.Plan>();
+        var results = new ArrayList<WorldCampaign.Plan>();
         for (var request : requests) {
           results.add(request.get());
         }
         var result =
             physics.evaluate(season, CampaignPhysics.ALL, true, true, WorldCampaignTable.BATTERY);
         assertAll(
-            () -> assertEquals(java.util.Collections.nCopies(8, first), results, "Shared settings"),
+            () -> assertEquals(Collections.nCopies(8, first), results, "Shared settings"),
             () -> assertEquals(result.forecast(), first.forecast(), "Forecast"),
             () -> assertEquals(result.worst(), first.worstDraw(), "Draws"),
             () -> assertEquals(result.ready(), first.carsStar(), "Cars"),

@@ -13,6 +13,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ForkJoinPool;
 import java.util.stream.IntStream;
 import org.duckdb.DuckDBConnection;
@@ -173,7 +174,7 @@ public final class BalanceReport {
           page.append("|\n").append("|---".repeat(n)).append("|\n");
           while (rows.next()) {
             for (int i = 1; i <= n; i++) {
-              page.append('|').append(java.util.Objects.toString(rows.getString(i), "—"));
+              page.append('|').append(Objects.toString(rows.getString(i), "—"));
             }
             page.append("|\n");
           }

@@ -13,7 +13,10 @@ import com.kilovista.engine.RandomCases.IntRange;
 import com.kilovista.engine.world.Campaign;
 import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldEstate;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ForkJoinPool;
 import org.junit.jupiter.api.Test;
 
 class FinaleTest {
@@ -71,8 +74,7 @@ class FinaleTest {
     int rating = (mask & 512) == 0 ? WorldDistrict.SUBSTATION_KVA : 1000;
     var peaks =
         CampaignPlanner.readings(preview, rating).stream()
-            .mapToDouble(
-                site -> java.util.Arrays.stream(site).map(StrictMath::abs).max().orElseThrow())
+            .mapToDouble(site -> Arrays.stream(site).map(StrictMath::abs).max().orElseThrow())
             .toArray();
     var found = new double[4];
     var station = new double[2];
@@ -171,22 +173,19 @@ class FinaleTest {
             new Finale(0, false, false),
             new Finale(512, false, false),
             new Finale(4095, true, false));
-    try (var one = new java.util.concurrent.ForkJoinPool(1);
-        var four = new java.util.concurrent.ForkJoinPool(4)) {
+    try (var one = new ForkJoinPool(1);
+        var four = new ForkJoinPool(4)) {
       var serial = Finale.evaluate(plans, seed, 12, one);
       var parallel = Finale.evaluate(plans.reversed(), seed, 12, four);
       for (var plan : plans) {
         for (int i = 12; i > 0; i--) {
           var single = plan.day(seed, i);
           assertEquals(
-              single.safe(),
-              java.util.Objects.requireNonNull(parallel.get(plan)).safe(i),
-              "Independent day");
+              single.safe(), Objects.requireNonNull(parallel.get(plan)).safe(i), "Independent day");
+          assertEquals(single.cause(), Objects.requireNonNull(serial.get(plan)).cause(i), "Cause");
           assertEquals(
-              single.cause(), java.util.Objects.requireNonNull(serial.get(plan)).cause(i), "Cause");
-          assertEquals(
-              java.util.Objects.requireNonNull(serial.get(plan)).cause(i),
-              java.util.Objects.requireNonNull(parallel.get(plan)).cause(i),
+              Objects.requireNonNull(serial.get(plan)).cause(i),
+              Objects.requireNonNull(parallel.get(plan)).cause(i),
               "Thread order");
         }
       }

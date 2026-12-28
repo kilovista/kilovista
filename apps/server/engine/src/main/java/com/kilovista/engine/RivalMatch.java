@@ -9,6 +9,7 @@ import com.kilovista.engine.world.district.Rival;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ForkJoinPool;
 import java.util.stream.IntStream;
 
 /** Public campaign boundary. Only independent numeric work leaves the coordinator. */
@@ -70,7 +71,7 @@ public final class RivalMatch {
 
   public record Suggestion(int gain, List<Integer> days, List<Rival.Change> changes) {}
 
-  public Advice advice(Game game, java.util.concurrent.ForkJoinPool pool) {
+  public Advice advice(Game game, ForkJoinPool pool) {
     return rival.advice(game.parse(), game.seed(), pool);
   }
 

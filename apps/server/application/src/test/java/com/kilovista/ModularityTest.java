@@ -9,9 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tngtech.archunit.core.importer.ImportOption;
+import io.kilovista.worker.RivalWorker;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.modulith.core.ApplicationModules;
@@ -20,7 +23,7 @@ import org.springframework.modulith.core.Violations;
 @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
 class ModularityTest {
   @Test
-  void tablesStayInTheirOwningModule() throws java.io.IOException {
+  void tablesStayInTheirOwningModule() throws IOException {
     var root = Path.of("src/main/java/com/kilovista");
     for (var module : Set.of("result", "rival")) {
       var foreign =
@@ -28,7 +31,7 @@ class ModularityTest {
               ? "rival_run|rival_work|rival_result|event_publication"
               : "run_record|run_progress_event|"
                   + "(?:into|update|delete\\s+from|truncate(?:\\s+table)?)\\s+run_state";
-      var tables = java.util.regex.Pattern.compile("(?i)\\b(" + foreign + ")\\b");
+      var tables = Pattern.compile("(?i)\\b(" + foreign + ")\\b");
       try (var files = Files.walk(root.resolve(module))) {
         for (var file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
           assertFalse(tables.matcher(Files.readString(file)).find(), file.toString());
@@ -48,7 +51,7 @@ class ModularityTest {
         "Application ownership must match the declared module set");
     modules.verify();
     assertTrue(
-        modules.getModuleByType(io.kilovista.worker.RivalWorker.class).isEmpty(),
+        modules.getModuleByType(RivalWorker.class).isEmpty(),
         "The worker runs outside the server module graph");
   }
 

@@ -98,6 +98,7 @@ configure(javaProjects) {
         options.errorprone {
             disableWarningsInGeneratedCode.set(true)
             allErrorsAsWarnings.set(false)
+            error("UnnecessarilyFullyQualified")
             nullaway {
                 error()
             }

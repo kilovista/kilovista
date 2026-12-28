@@ -10,6 +10,7 @@ import com.kilovista.engine.world.Campaign;
 import com.kilovista.engine.world.EstateReplay;
 import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldDay;
+import com.kilovista.engine.world.WorldPower;
 import com.kilovista.engine.world.WorldScenario;
 import com.kilovista.engine.world.district.CampaignPhysics.Day;
 import com.kilovista.engine.world.district.CampaignPhysics.SiteFlow;
@@ -211,7 +212,7 @@ final class FinalePhysics {
   }
 
   private static double va(Load load, double delta) {
-    return com.kilovista.engine.world.WorldPower.transformerVa(load.watts() + delta, load.base());
+    return WorldPower.transformerVa(load.watts() + delta, load.base());
   }
 
   @FunctionalInterface

@@ -16,12 +16,14 @@ import com.kilovista.engine.world.district.CommunityBattery.Load;
 import com.kilovista.engine.world.district.CommunityBattery.Plan;
 import com.kilovista.engine.world.district.CommunityBattery.Run;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import org.jspecify.annotations.Nullable;
 
 /** Equipment bits identify the nine independent one-off purchases. */
@@ -347,8 +349,7 @@ final class CampaignPhysics {
       Day day, Dispatch dispatch, int ratingA, int ratingB, Map<String, List<Integer>> charge) {}
 
   // Share the immutable forecast controller, never materialize sibling draws.
-  java.util.function.IntFunction<Preview> draws(
-      Settings settings, int owned, CommunityBattery battery) {
+  IntFunction<Preview> draws(Settings settings, int owned, CommunityBattery battery) {
     var replay = settings.forecast(seed);
     var apply = draws(Day.from(replay.apply(settings.season().forecast())), owned, battery, true);
     return index ->
@@ -374,7 +375,7 @@ final class CampaignPhysics {
           dispatch,
           ratingA(owned),
           ratingB(owned),
-          charge == null ? Map.of() : java.util.Collections.unmodifiableMap(charge));
+          charge == null ? Map.of() : Collections.unmodifiableMap(charge));
     };
   }
 

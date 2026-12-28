@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Replays committed progress, then polls for newly committed snapshots. */
@@ -30,8 +32,7 @@ final class RunProgressStreamService {
 
   private volatile boolean closing;
 
-  @org.springframework.context.event.EventListener(
-      org.springframework.context.event.ContextClosedEvent.class)
+  @EventListener(ContextClosedEvent.class)
   void endStreams() {
     closing = true;
   }

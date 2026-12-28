@@ -9,7 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class CampaignTutorialHttpTest {
@@ -19,16 +21,13 @@ class CampaignTutorialHttpTest {
     var rules =
         mvc.perform(get(CampaignController.ROOT + "/rules"))
             .andExpect(status().isOk())
-            .andExpect(header().exists(org.springframework.http.HttpHeaders.ETAG))
+            .andExpect(header().exists(HttpHeaders.ETAG))
             .andReturn()
             .getResponse();
-    assertEquals(
-        "no-cache",
-        rules.getHeader(org.springframework.http.HttpHeaders.CACHE_CONTROL),
-        "Rules must revalidate");
+    assertEquals("no-cache", rules.getHeader(HttpHeaders.CACHE_CONTROL), "Rules must revalidate");
     mvc.perform(get(CampaignController.ROOT + "/plans/AUTUMN-half-spread-CA-BB"))
         .andExpect(status().isOk())
-        .andExpect(header().exists(org.springframework.http.HttpHeaders.ETAG));
+        .andExpect(header().exists(HttpHeaders.ETAG));
     mvc.perform(get(CampaignController.ROOT + "/plans/AUTUMN-half-sync-BA"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.days.length()").value(4))
@@ -55,7 +54,7 @@ class CampaignTutorialHttpTest {
         mvc.perform(get(path))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", "no-cache"))
-            .andExpect(header().exists(org.springframework.http.HttpHeaders.ETAG))
+            .andExpect(header().exists(HttpHeaders.ETAG))
             .andExpect(jsonPath("$.houseIndex").value(22))
             .andExpect(jsonPath("$.choices.length()").value(11))
             .andExpect(jsonPath("$.choices[0].houseW.length()").value(96))
@@ -68,9 +67,7 @@ class CampaignTutorialHttpTest {
             .andExpect(jsonPath("$.choices[5].billStar").value(true))
             .andExpect(jsonPath("$.choices[10].carStar").value(false))
             .andReturn();
-    var tag =
-        java.util.Objects.requireNonNull(
-            result.getResponse().getHeader(org.springframework.http.HttpHeaders.ETAG));
+    var tag = Objects.requireNonNull(result.getResponse().getHeader(HttpHeaders.ETAG));
     var cached = mvc.perform(get(path).header("If-None-Match", tag)).andReturn().getResponse();
     assertEquals(304, cached.getStatus(), "Matching ETag revalidates the night");
   }

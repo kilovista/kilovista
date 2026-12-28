@@ -5,6 +5,7 @@ package com.kilovista.engine.world;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -37,7 +38,7 @@ public final class WorldEstate {
   private final long generationSeed;
 
   WorldEstate(List<House> houses, int carCount, int[] pvRanks, long seed) {
-    this.pvRanks = java.util.Arrays.copyOf(pvRanks, houses.size());
+    this.pvRanks = Arrays.copyOf(pvRanks, houses.size());
     generationSeed = seed;
     generatedHouses = List.copyOf(houses);
     this.carCount = carCount;

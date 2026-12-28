@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Semaphore;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,7 +100,7 @@ class AdviceHttpTest {
             .andExpect(jsonPath("$.best").value(0))
             .andReturn()
             .getResponse();
-    org.junit.jupiter.api.Assertions.assertTrue(
+    Assertions.assertTrue(
         RivalRepository.JSON.readTree(result.getContentAsString()).path("change").isNull(),
         "Explicit null for a perfect finale");
   }

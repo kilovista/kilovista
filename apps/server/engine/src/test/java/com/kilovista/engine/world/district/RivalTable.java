@@ -9,13 +9,18 @@ import com.kilovista.engine.world.district.Finale.Scores;
 import com.kilovista.engine.world.district.Finale.Slice;
 import com.kilovista.engine.world.district.FinaleStudy.Row;
 import com.kilovista.engine.world.district.Rival.Game;
+import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ForkJoinPool;
 import java.util.stream.IntStream;
 
@@ -24,7 +29,7 @@ public final class RivalTable {
 
   private static final int COMPARISONS = 11;
 
-  private static final java.io.PrintStream OUT = System.out;
+  private static final PrintStream OUT = System.out;
 
   private final Rival rival = new Rival();
 
@@ -38,7 +43,7 @@ public final class RivalTable {
 
   private final List<Game> players = new ArrayList<>();
 
-  private final Map<Game, Integer> weights = new java.util.LinkedHashMap<>();
+  private final Map<Game, Integer> weights = new LinkedHashMap<>();
 
   private int one;
 
@@ -187,9 +192,9 @@ public final class RivalTable {
     }
   }
 
-  private final java.util.Set<Game> distinct = new HashSet<>();
+  private final Set<Game> distinct = new HashSet<>();
 
-  private final java.util.Set<Integer> sets = new HashSet<>();
+  private final Set<Integer> sets = new HashSet<>();
 
   private int worse;
 
@@ -243,7 +248,7 @@ public final class RivalTable {
     }
     var reason = answer.reason().orElseThrow();
     var one =
-        java.util.Objects.requireNonNull(
+        Objects.requireNonNull(
             Rival.changes(game.finale(), answer.game().finale())
                 .get(answer.changes().getFirst().item()));
     rival.validate(new Game(game.seasons(), one));
@@ -266,8 +271,8 @@ public final class RivalTable {
     }
   }
 
-  private java.util.Map<Finale, Integer> baseline(Map<Finale, Scores> scores) {
-    var measured = new java.util.HashMap<Finale, Integer>();
+  private Map<Finale, Integer> baseline(Map<Finale, Scores> scores) {
+    var measured = new HashMap<Finale, Integer>();
     long baseline = work;
     long full = exhaustive;
     rival.race(
@@ -308,7 +313,7 @@ public final class RivalTable {
   private void benchmark() {
     var sorted =
         players.stream()
-            .sorted(Comparator.comparingInt(g -> java.util.Objects.requireNonNull(weights.get(g))))
+            .sorted(Comparator.comparingInt(g -> Objects.requireNonNull(weights.get(g))))
             .toList();
     timing(sorted.get(sorted.size() / 2), "Median");
     timing(sorted.getLast(), "Largest");

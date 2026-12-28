@@ -6,6 +6,7 @@ package com.kilovista.engine.world;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.stream.IntStream;
 
 public final class WorldTime {
   public static final ZoneId ZONE = ZoneId.of("Europe/Warsaw");
@@ -27,7 +28,7 @@ public final class WorldTime {
   public static final int DAY_STEP = 72;
 
   private static final Instant[] GRID =
-      java.util.stream.IntStream.rangeClosed(0, STEPS)
+      IntStream.rangeClosed(0, STEPS)
           .mapToObj(i -> START.plusSeconds((long) i * STEP_SECONDS))
           .toArray(Instant[]::new);
 

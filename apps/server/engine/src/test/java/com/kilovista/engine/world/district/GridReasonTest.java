@@ -20,6 +20,7 @@ import com.kilovista.engine.world.WorldTime;
 import com.kilovista.engine.world.district.CampaignPhysics.Settings;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -115,7 +116,7 @@ class GridReasonTest {
   }
 
   private static void verifyCharge(Plan plan) {
-    var expected = new java.util.HashSet<String>();
+    var expected = new HashSet<String>();
     var sites = Map.of("BA", "A", "BB", "B", "BS", "SUBSTATION");
     sites.forEach(
         (item, site) -> {
