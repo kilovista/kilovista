@@ -166,4 +166,5 @@ The [release workflow](../.github/workflows/release.yml) stops if a version or t
 changelog section is missing or a CI check fails. It publishes the server, worker
 and web images to GitHub Packages for amd64 and arm64, then creates the GitHub
 release with the notes from the changelog. A tag such as `v1.1.0-rc.1` creates
-a pre-release.
+a pre-release. Only a full release moves the `latest` images that players pull.
+Run the workflow by hand on `main` to publish images tagged `main` instead.

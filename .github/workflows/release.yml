@@ -30,7 +30,7 @@ jobs:
 
   images:
     needs: [ci, notes]
-    # A manual run has no tag, so it skips the notes and only publishes images.
+    # A manual run from a branch skips the notes and only publishes images under its name.
     if: ${{ !cancelled() && needs.ci.result == 'success' && needs.notes.result != 'failure' }}
     runs-on: ubuntu-latest
     strategy:
@@ -66,10 +66,11 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.component }}
+          # A release version also gets `latest`, which compose.yaml pulls. A branch never does.
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}},priority=1000
             type=semver,pattern={{version}},priority=950
             type=semver,pattern={{major}}.{{minor}},priority=900
+            type=ref,event=branch
       - name: Build and push the image
         id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
