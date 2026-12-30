@@ -5,16 +5,16 @@ package com.kilovista.rival.internal;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.kafka.clients.ClientDnsLookup;
 import org.apache.kafka.clients.ClientUtils;
 import org.apache.kafka.clients.admin.Admin;
-import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.errors.GroupIdNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
@@ -37,24 +37,25 @@ final class RivalBroker {
 
   private Instant recheckAt = Instant.MIN;
 
-  private boolean offline;
+  private boolean silent;
+
+  private final AtomicBoolean unresolved = new AtomicBoolean();
 
   RivalBroker(KafkaProperties properties) {
     this.properties = properties;
   }
 
-  synchronized boolean resolved() {
+  // Takes no lock, so a run is never held up while another request waits for the broker.
+  boolean resolved() {
     try {
       ClientUtils.parseAndValidateAddresses(
           properties.getBootstrapServers(), ClientDnsLookup.USE_ALL_DNS_IPS);
-      offline = false;
+      unresolved.set(false);
       return true;
     } catch (KafkaException unavailable) {
-      if (offline) {
-        return false;
+      if (!unresolved.getAndSet(true)) {
+        LOGGER.info("Rival broker unavailable, work remains queued");
       }
-      offline = true;
-      LOGGER.info("Rival broker unavailable, work remains queued");
       return false;
     }
   }
@@ -68,24 +69,34 @@ final class RivalBroker {
   }
 
   private boolean lookup() {
-    // Closing the client waits for its open calls, a minute each unless they are limited here.
-    var settings = new HashMap<>(properties.buildAdminProperties());
-    settings.put(AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG, TIMEOUT_MS);
-    settings.put(AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, TIMEOUT_MS);
-    try (var admin = Admin.create(settings)) {
-      var group =
-          admin
-              .describeConsumerGroups(List.of(GROUP))
-              .all()
-              .get(TIMEOUT_MS, TimeUnit.MILLISECONDS)
-              .get(GROUP);
-      return group != null && !group.members().isEmpty();
-
+    try (var admin = Admin.create(properties.buildAdminProperties())) {
+      var groups = admin.describeConsumerGroups(List.of(GROUP)).all();
+      try {
+        var group = groups.get(TIMEOUT_MS, TimeUnit.MILLISECONDS).get(GROUP);
+        report(true);
+        return group != null && !group.members().isEmpty();
+      } catch (TimeoutException quiet) {
+        // An ordinary close waits for the open call, which a silent broker may never finish.
+        admin.close(Duration.ZERO);
+        throw quiet;
+      }
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
       return false;
-    } catch (KafkaException | ExecutionException | TimeoutException unavailable) {
+    } catch (ExecutionException failed) {
+      // A broker that has not met a worker yet answers that the group does not exist.
+      report(failed.getCause() instanceof GroupIdNotFoundException);
+      return false;
+    } catch (KafkaException | TimeoutException unavailable) {
+      report(false);
       return false;
     }
+  }
+
+  private void report(boolean answers) {
+    if (!answers && !silent) {
+      LOGGER.info("Rival broker does not answer, the rival is shown as unavailable");
+    }
+    silent = !answers;
   }
 }

@@ -104,11 +104,13 @@ final class RivalRepository {
     var context =
         new SenderContext<Map<String, String>>((ignored, name, value) -> headers.put(name, value));
     context.setCarrier(headers);
+    // Looking up the broker can be slow, so it happens before the transaction takes its locks.
+    boolean online = broker.resolved();
     return Observation.createNotStarted("rival.submit", () -> context, observations)
         .observe(
             () ->
                 Objects.requireNonNull(
-                    tx.execute(ignored -> admit(key, game, headers.get(TRACE)))));
+                    tx.execute(ignored -> admit(key, game, headers.get(TRACE), online))));
   }
 
   @Nullable String traceparent(UUID id) {
@@ -117,7 +119,7 @@ final class RivalRepository {
         "SELECT max(traceparent) FROM rival_run WHERE run_id=?", String.class, id);
   }
 
-  private UUID admit(String key, Game game, @Nullable String traceparent) {
+  private UUID admit(String key, Game game, @Nullable String traceparent, boolean online) {
     jdbc.execute("SELECT pg_advisory_xact_lock(31928761)");
     var existing =
         jdbc.query(
@@ -139,7 +141,7 @@ final class RivalRepository {
         JSON.writeValueAsString(game),
         RivalMatch.VERSION,
         traceparent);
-    advance(id, game, List.of());
+    advance(id, game, List.of(), online);
     return id;
   }
 
@@ -201,6 +203,7 @@ final class RivalRepository {
   void receive(String message, boolean dead) {
     var node = JSON.readTree(message);
     var id = UUID.fromString(node.path("id").asString());
+    boolean online = broker.resolved();
     tx.executeWithoutResult(
         ignored -> {
           if (!results.lockActive(id)) {
@@ -213,12 +216,12 @@ final class RivalRepository {
           } else if (dead) {
             finish(id, RunStatus.FAILED, null, "Portion failed after three attempts");
           } else if (state.round() == node.path("round").asInt()) {
-            store(state, JSON.treeToValue(node, Result.class), message);
+            store(state, JSON.treeToValue(node, Result.class), message, online);
           }
         });
   }
 
-  private void store(State state, Result result, String message) {
+  private void store(State state, Result result, String message, boolean online) {
     var id = state.id();
     if (result.portion() < 0
         || result.portion() >= state.total()
@@ -254,11 +257,11 @@ final class RivalRepository {
       Observation.createNotStarted("rival.choose", () -> context, observations)
           .contextualName("choose after round " + state.round())
           .highCardinalityKeyValue("rival.round", Integer.toString(state.round()))
-          .observe(() -> advance(id, game(id), rounds));
+          .observe(() -> advance(id, game(id), rounds, online));
     }
   }
 
-  private void advance(UUID id, Game game, List<List<Result>> rounds) {
+  private void advance(UUID id, Game game, List<List<Result>> rounds, boolean online) {
     var step = MATCH.next(id, game, rounds);
     jdbc.update(
         "UPDATE rival_run SET plans_start=?,plans_left=?,best_safe=?,best_days=? WHERE run_id=?",
@@ -280,7 +283,7 @@ final class RivalRepository {
         step.work().stream()
             .map(w -> new Object[] {id, w.round(), w.portion(), JSON.writeValueAsString(w)})
             .toList());
-    if (broker.resolved()) {
+    if (online) {
       step.work().forEach(events::publishEvent);
     }
     results.progress(
@@ -300,6 +303,9 @@ final class RivalRepository {
             WHERE terminal_at IS NULL AND touched<=now()-interval '2 minutes'
             """,
             (row, i) -> row.getObject(1, UUID.class));
+    if (ids.isEmpty() || !broker.resolved()) {
+      return;
+    }
     for (var id : ids) {
       tx.executeWithoutResult(ignored -> retry(id));
     }
@@ -309,13 +315,12 @@ final class RivalRepository {
     if (!results.lockActive(id)) {
       return;
     }
-    if (broker.resolved()
-        && jdbc.update(
-                """
+    if (jdbc.update(
+            """
         UPDATE rival_run SET touched=now() WHERE run_id=? AND touched<=now()-interval '2 minutes'
         """,
-                id)
-            > 0) {
+            id)
+        > 0) {
       jdbc.query(
               """
           SELECT task FROM rival_work JOIN rival_run USING(run_id,round)
