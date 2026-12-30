@@ -68,8 +68,8 @@ Challenge the rival after the finale or [submit a game](api.md#submit-a-game).
 Open [Grafana](http://127.0.0.1:3000/d/rival?kiosk) after a few seconds. Reload to select
 the newest traced run from the past hour. Expand a worker span to see its
 round, portion and wait in milliseconds. Set `KILOVISTA_GRAFANA_PORT` before
-starting to change the port. Keep Grafana on loopback because anonymous
-viewers can query the local database.
+starting to change the port. Grafana opens without a password, so keep it on
+loopback. Its database user can only read run IDs, start times and trace IDs.
 
 Stop the stack with the same files. This discards traces and metrics.
 Saved games remain in PostgreSQL, so a recent run may point to a missing

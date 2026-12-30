@@ -13,6 +13,6 @@ datasources:
     type: grafana-postgresql-datasource
     uid: runs
     url: database:5432
-    user: kilovista
-    secureJsonData: {password: kilovista-local}
+    user: grafana
+    secureJsonData: {password: grafana-local}
     jsonData: {database: kilovista, sslmode: disable, postgresVersion: 1800}

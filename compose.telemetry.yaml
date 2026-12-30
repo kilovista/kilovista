@@ -29,8 +29,22 @@ services:
       - --web.enable-otlp-receiver
     tmpfs: ["/prometheus:size=64m,mode=1777"]
 
+  # Grafana needs no password, so it gets a database user that only reads what the dashboard shows.
+  grafana-access:
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    depends_on:
+      server: {condition: service_healthy}
+    environment:
+      PGPASSWORD: kilovista-local
+    command: [psql, -h, database, -U, kilovista, -v, ON_ERROR_STOP=1, -f, /grafana-access.sql]
+    volumes: ["./observability/grafana-access.sql:/grafana-access.sql:ro"]
+    # The image declares a data volume that this container does not need.
+    tmpfs: [/var/lib/postgresql]
+
   grafana:
     image: grafana/grafana:12.4.18@sha256:89a5cff883122647a8e6bedd628d747264cc657c0bdedc04e9e281388bff8dcc
+    depends_on:
+      grafana-access: {condition: service_completed_successfully}
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/dashboards/rival.json
