@@ -62,6 +62,9 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -121,7 +124,7 @@ class RivalIntegrationTest {
 
   private ConfigurableApplicationContext app;
 
-  private RivalRepository runs;
+  private RivalCoordinator runs;
 
   private JdbcTemplate jdbc;
 
@@ -170,7 +173,7 @@ class RivalIntegrationTest {
                 "--management.otlp.metrics.export.url=" + otlp + "/v1/metrics",
                 "--spring.kafka.bootstrap-servers=" + bootstrap);
     jdbc = app.getBean(JdbcTemplate.class);
-    runs = app.getBean(RivalRepository.class);
+    runs = app.getBean(RivalCoordinator.class);
   }
 
   private Process worker() throws Exception {
@@ -243,6 +246,160 @@ class RivalIntegrationTest {
   private void check(UUID id) throws InterruptedException {
     await(() -> List.of("completed", FAILED).contains(runs.get(id).status()));
     assertEquals(expected.join(), runs.get(id).answer(), runs.get(id).toString());
+  }
+
+  // The unresolved broker lets these tests control delivery order under the real run lock.
+  private List<Work> firstRound(UUID id) {
+    return jdbc.query(
+        "SELECT task FROM rival_work WHERE run_id=? AND round=1 ORDER BY portion",
+        (row, index) -> JSON.readValue(row.getString(1), Work.class),
+        id);
+  }
+
+  private static ObjectNode envelope(Work work) {
+    return JSON.createObjectNode()
+        .put("id", work.id().toString())
+        .put("version", work.version())
+        .put("round", work.round())
+        .put("portion", work.portion());
+  }
+
+  @Test
+  @Order(-4)
+  void admissionOfAnotherKeyDoesNotWaitForAnOpenRequest() {
+    var manager = app.getBean(PlatformTransactionManager.class);
+    var other = new TransactionTemplate(manager);
+    other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    var repository = app.getBean(RivalRepository.class);
+    var existing =
+        new TransactionTemplate(manager)
+            .execute(
+                outer -> {
+                  repository.lockRequest("held");
+                  return other.execute(
+                      inner -> {
+                        jdbc.execute("SET LOCAL lock_timeout = '1s'");
+                        return repository.lockRequest("independent");
+                      });
+                });
+    Assertions.assertNull(existing, "Another new key is available while the first lock is held");
+  }
+
+  @Test
+  @Order(-3)
+  void onlyPendingWorkCanFailTheRun() throws Exception {
+    var id = submit("late-failure");
+    var work = firstRound(id);
+    var first = work.getFirst();
+    var result = JSON.writeValueAsString(first.run());
+    runs.receive(result, false);
+    runs.receive(result, false);
+    runs.receive(JSON.writeValueAsString(first), true);
+    assertEquals("running", runs.get(id).status());
+    assertEquals(1, runs.get(id).done());
+    var failure = envelope(first).put("version", "other");
+    runs.receive(failure.toString(), false);
+    for (int portion : List.of(-1, first.portion(), work.size())) {
+      runs.receive(failure.put("portion", portion).toString(), true);
+    }
+    runs.receive(envelope(first).put("round", 2).toString(), true);
+    assertEquals("running", runs.get(id).status());
+    for (var next : work.subList(1, work.size())) {
+      runs.receive(JSON.writeValueAsString(next.run()), false);
+    }
+    var second = runs.get(id);
+    assertEquals(2, second.round());
+    runs.receive(JSON.writeValueAsString(first), true);
+    assertEquals(second, runs.get(id), "Old failure must not discard the next round");
+    runs.cancel(id);
+    String stream = progress(id, id + ":1");
+    var last = JSON.readTree(stream.substring(stream.lastIndexOf("data: ") + "data: ".length()));
+    assertEquals(
+        JSON.valueToTree(second.snapshot()),
+        last.required("progress").required("parameters"),
+        "The stored second-round snapshot matches the status response");
+  }
+
+  @Test
+  @Order(-2)
+  void incompleteResultsLeaveTheAssignmentOpenForCorrection() throws Exception {
+    var id = submit("incomplete");
+    var work = firstRound(id);
+    var first = work.getFirst();
+    var task = first.task();
+    var shortTask =
+        new Finale.Portion(task.seed(), task.firstDay(), task.lastDay() - 1, task.plans());
+    var incomplete =
+        new RivalMatch.Result(first.version(), id, first.round(), first.portion(), shortTask.run());
+    var initial = runs.get(id);
+    runs.receive(JSON.writeValueAsString(incomplete), false);
+    assertEquals(initial, runs.get(id));
+    var malformed = envelope(first);
+    malformed.putArray("slices").addNull();
+    runs.receive(malformed.toString(), false);
+    runs.receive(envelope(first).put("id", "invalid").toString(), true);
+    runs.receive(envelope(first).putNull("portion").toString(), true);
+    runs.receive("{", false);
+    assertEquals(initial, runs.get(id));
+    for (var next : work) {
+      runs.receive(JSON.writeValueAsString(next.run()), false);
+    }
+    assertEquals(2, runs.get(id).round(), "The corrected result allowed the round to advance");
+    runs.cancel(id);
+  }
+
+  private String progress(UUID id, String cursor) throws Exception {
+    var request =
+        HttpRequest.newBuilder(endpoint(RivalController.ROOT + "/" + id + "/progress"))
+            .header("Last-Event-ID", cursor)
+            .timeout(Duration.ofSeconds(10))
+            .build();
+    var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+    assertEquals(200, response.statusCode(), response.body());
+    return response.body();
+  }
+
+  private static List<String> cursors(String stream) {
+    return stream
+        .lines()
+        .filter(line -> line.startsWith("id: "))
+        .map(line -> line.substring("id: ".length()))
+        .toList();
+  }
+
+  @Test
+  @Order(-1)
+  void futureCursorResetsToAStoredSnapshotAndAllowsCancellation() throws Exception {
+    var id = submit("future-cursor");
+    String reset = progress(id, id + ":9007199254740990");
+    assertTrue(reset.contains("SERVER_RESTARTED"), reset);
+    String cursor = cursors(reset).getFirst();
+    assertEquals(id + ":1", cursor);
+    assertEquals(
+        1L,
+        jdbc.queryForObject(
+            "SELECT progress_last_event_id FROM run_record WHERE run_id=?", Long.class, id));
+    runs.cancel(id);
+    var replay = progress(id, cursor);
+    assertEquals(List.of(id + ":2"), cursors(replay));
+    assertTrue(replay.contains("event: snapshot"), replay);
+    assertTrue(replay.contains("\"status\":\"cancelled\""), replay);
+    assertEquals("", progress(id, id + ":2"));
+  }
+
+  @Test
+  @Order(-1)
+  void legacyResetAtTheSequenceLimitDoesNotBlockTheNextSnapshot() throws Exception {
+    var id = submit("legacy-cursor");
+    // Older releases could reserve the maximum ID for a reset without saving a snapshot.
+    jdbc.update("UPDATE run_record SET progress_last_event_id=9007199254740991 WHERE run_id=?", id);
+    String reset = progress(id, id + ":9007199254740991");
+    assertTrue(reset.contains("CURSOR_MISSING"), reset);
+    assertEquals(List.of(id + ":1"), cursors(reset));
+    runs.receive(JSON.writeValueAsString(firstRound(id).getFirst().run()), false);
+    runs.cancel(id);
+    var replay = progress(id, id + ":1");
+    assertEquals(List.of(id + ":2", id + ":3", id + ":4"), cursors(replay));
   }
 
   @Test
@@ -539,6 +696,10 @@ class RivalIntegrationTest {
       assertTrue(Math.abs(count - (double) tasks.size() / partitions) < 1, "Partition " + i);
     }
     var first = Objects.requireNonNull(tasks.pollFirstEntry()).getValue();
+    var incomplete = envelope(tasks.firstEntry().getValue());
+    incomplete.putArray("slices");
+    // Both results go to partition zero. Seeing the valid one means the invalid one was read.
+    send(RESULTS, incomplete.toString());
     send(RESULTS, JSON.writeValueAsString(first.run()));
     await(() -> runs.get(id).done() == 1);
     jdbc.update("UPDATE rival_run SET touched=now()-interval '3 minutes' WHERE run_id=?", id);
@@ -554,7 +715,7 @@ class RivalIntegrationTest {
           }
           return pending.isEmpty();
         });
-    var incompatible = JSON.createObjectNode().put("version", "other").put("id", id.toString());
+    var incompatible = envelope(tasks.firstEntry().getValue()).put("version", "other");
     send(RESULTS, incompatible.toString());
     await(() -> FAILED.equals(runs.get(id).status()));
     assertEquals("Incompatible rival rules", runs.get(id).failure(), "Rules mismatch");
@@ -576,7 +737,7 @@ class RivalIntegrationTest {
                 && state.round() == node.path("round").asInt()) {
               if (parent != null) {
                 var header =
-                    Objects.requireNonNull(record.headers().lastHeader(RivalRepository.TRACE));
+                    Objects.requireNonNull(record.headers().lastHeader(RivalCoordinator.TRACE));
                 assertEquals(parent, new String(header.value(), StandardCharsets.UTF_8));
               }
               var work = JSON.treeToValue(node, Work.class);
@@ -621,7 +782,7 @@ class RivalIntegrationTest {
       await(
           () -> {
             for (var record : probe.poll(Duration.ofMillis(200))) {
-              Assertions.assertNull(record.headers().lastHeader(RivalRepository.TRACE));
+              Assertions.assertNull(record.headers().lastHeader(RivalCoordinator.TRACE));
             }
             return ends.entrySet().stream()
                 .allMatch(e -> probe.position(e.getKey()) == e.getValue());
@@ -629,7 +790,7 @@ class RivalIntegrationTest {
       // Skip the earlier tests' unconsumed work when restarting the real worker.
       probe.commitSync();
       id = submit("traced");
-      parent = Objects.requireNonNull(runs.traceparent(id));
+      parent = Objects.requireNonNull(app.getBean(RivalRepository.class).traceparent(id));
       assertTrue(parent.matches("00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}"), parent);
       var state = runs.get(id);
       collect(probe, state, parent);

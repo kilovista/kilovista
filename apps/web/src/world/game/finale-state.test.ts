@@ -518,21 +518,28 @@ it('compares day codes, orders chips and marks an affordable retry without buyin
   expect(i18n.t('world:rival.together', { count: 12, lng: 'pl' })).toBe('12 zmian działa razem.');
 });
 
+function rivalFrame(eventId: number, round?: number) {
+  const data: import('../../api/client').ProgressEvent = {
+    kind: round ? 'snapshot' : 'reset',
+    eventId,
+    runId: 'abc',
+    status: round ? 'running' : 'queued',
+    terminal: false,
+    resetReason: round ? null : 'SERVER_RESTARTED',
+    progress: round
+      ? {
+          completedUnits: 1,
+          totalUnits: 2,
+          parameters: { round, plansStart: 10, plansLeft: 5, bestSafe: 60, bestDays: 64 },
+        }
+      : null,
+  };
+  return `id: abc:${eventId}\nevent: ${data.kind}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
 it('resumes with the same key, ignores old rounds and cancels on Back', async () => {
   const keys: string[] = [];
   const cancelled: string[] = [];
-  const event = (eventId: number, round: number) => {
-    const data = {
-      eventId,
-      runId: 'abc',
-      progress: {
-        completedUnits: 1,
-        totalUnits: 2,
-        parameters: { round, plansStart: 100, plansLeft: 10, bestSafe: 63, bestDays: 64 },
-      },
-    };
-    return 'id: abc:' + eventId + '\nevent: snapshot\ndata: ' + JSON.stringify(data) + '\n\n';
-  };
   const transport = vi.fn<typeof fetch>(async (url, init) => {
     if (init?.method === 'POST') {
       keys.push(new Headers(init.headers).get('Idempotency-Key')!);
@@ -545,7 +552,7 @@ it('resumes with the same key, ignores old rounds and cancels on Back', async ()
     if (new Request(url).url.endsWith('/progress')) {
       const stream = new ReadableStream({
         start(controller) {
-          controller.enqueue(new TextEncoder().encode(event(1, 2) + event(2, 1)));
+          controller.enqueue(new TextEncoder().encode(rivalFrame(1, 2) + rivalFrame(2, 1)));
           init?.signal?.addEventListener('abort', () => controller.close());
         },
       });
@@ -568,6 +575,37 @@ it('resumes with the same key, ignores old rounds and cancels on Back', async ()
   history.back();
   await waitFor(() => expect(resumed.result.current.playing).toBe(false));
   expect(cancelled[0]).toMatch(/rivals\/abc$/);
+});
+
+it('resumes after a reset even when the new cursor and round are lower', async () => {
+  const cursors: (string | null)[] = [];
+  const transport = vi.fn<typeof fetch>(async (url, init) => {
+    if (init?.method === 'POST') {
+      return Response.json({ id: 'abc' });
+    }
+    if (!new Request(url).url.endsWith('/progress')) {
+      return Response.json({ id: 'abc', status: 'queued', round: 1, done: 0 });
+    }
+    cursors.push(new Headers(init?.headers).get('Last-Event-ID'));
+    if (cursors.length < 3) {
+      return new Response(cursors.length === 1 ? rivalFrame(10, 3) : rivalFrame(1));
+    }
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(rivalFrame(2, 1)));
+          init?.signal?.addEventListener('abort', () => controller.close());
+        },
+      }),
+    );
+  });
+  vi.stubGlobal('fetch', transport);
+  const hook = renderHook(useRival);
+  const year = finishedYear(1);
+  act(() => hook.result.current.resume({ key: 'reset', game: year, trial: startTrial(year) }));
+  await waitFor(() => expect(cursors).toEqual([null, 'abc:10', 'abc:1']));
+  expect(hook.result.current.state).toMatchObject({ status: 'running', round: 1, done: 1 });
+  hook.unmount();
 });
 
 it('focuses one comparison board and opens the player basket on the suggested card', async () => {

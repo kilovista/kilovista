@@ -18,9 +18,24 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ForkJoinPool;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class FinaleTest {
   private static final Campaign CITY = Campaign.RIVERSIDE;
+
+  @ParameterizedTest
+  @CsvSource({"0, 0", "32, 3200", "64, 2400", "96, 5600", "124, 5600"})
+  void directAndReplayedBillsIncludeTheSameNetworkCharge(int equipment, int charge) {
+    var plan = new Finale(equipment, false, false);
+    var direct = plan.day(1, 1);
+    var replay = plan.replay(1, 1);
+    var bill = replay.day().bill();
+    assertAll(
+        () -> assertEquals(charge, bill.network(), "Upgraded transformers"),
+        () -> assertEquals(bill.total(), direct.bill(), "Total for the same day"),
+        () -> assertEquals(replay.safe(), direct.safe(), "Same verdict"));
+  }
 
   @RandomCases(tries = 1000, seed = 20261227L)
   void ownersStay(@IntRange(min = 2026, max = 2028) int seed) {

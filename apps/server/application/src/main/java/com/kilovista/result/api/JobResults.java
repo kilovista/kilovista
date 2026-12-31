@@ -18,7 +18,9 @@ public interface JobResults {
 
   void finish(UUID id, RunStatus status);
 
-  void progress(UUID id, int[] snapshot, int completed, int total);
+  record Snapshot(int round, int plansStart, int plansLeft, int bestSafe, int bestDays) {}
+
+  void progress(UUID id, Snapshot snapshot, int completed, int total);
 
   ResponseEntity<StreamingResponseBody> stream(UUID id, @Nullable String cursor);
 }

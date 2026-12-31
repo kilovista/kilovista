@@ -19,6 +19,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -119,9 +120,14 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
 
   /** Day numbers 1 to 1,000 cycle through seasons so every prefix is balanced. */
   public Result day(long seed, int number) {
-    var r = TrialStats.read(single(seed, number), rating());
+    var preview = single(seed, number);
+    var r = TrialStats.read(preview, rating());
+    var bill = CampaignPlanner.bill(preview, CampaignPhysics.networkCharge(equipment));
     return new Result(
-        r.peak(), r.ready(), r.overloaded() ? r.cause() : r.ready() ? "" : "departure", r.bill());
+        r.peak(),
+        r.ready(),
+        r.overloaded() ? r.cause() : r.ready() ? "" : "departure",
+        bill.total());
   }
 
   private int rating() {
@@ -345,6 +351,23 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
         throw new IllegalArgumentException("Empty range");
       }
       plans = List.copyOf(plans);
+    }
+
+    /** Each assigned plan must cover the entire range exactly once, in any order. */
+    public boolean accepts(List<Slice> slices) {
+      if (slices.size() != plans.size()) {
+        return false;
+      }
+      var missing = new HashSet<>(plans);
+      for (var slice : slices) {
+        if (!missing.remove(slice.plan())
+            || slice.firstDay() != firstDay
+            || slice.codes().length() != lastDay - firstDay + 1
+            || slice.codes().chars().anyMatch(code -> CODES.indexOf(code) < 0)) {
+          return false;
+        }
+      }
+      return true;
     }
 
     public List<Slice> run() {

@@ -36,25 +36,25 @@ final class RivalController {
 
   private static final int PLAN_FIELDS = 3;
 
-  private final RivalRepository repository;
+  private final RivalCoordinator coordinator;
 
   private final JobResults results;
 
-  RivalController(RivalRepository repository, JobResults results) {
-    this.repository = repository;
+  RivalController(RivalCoordinator coordinator, JobResults results) {
+    this.coordinator = coordinator;
     this.results = results;
   }
 
   @GetMapping("/availability")
   Map<String, Boolean> availability() {
-    return Map.of("available", repository.available());
+    return Map.of("available", coordinator.available());
   }
 
   @PostMapping
   ResponseEntity<Map<String, Object>> submit(
       @RequestHeader(value = "Idempotency-Key", defaultValue = "") String key,
       @RequestBody JsonNode body) {
-    var id = repository.submit(key, parse(body));
+    var id = coordinator.submit(key, parse(body));
     var path = ROOT + "/" + id;
     return ResponseEntity.accepted()
         .body(Map.of("id", id, "links", Map.of("status", path, "progress", path + "/progress")));
@@ -70,7 +70,7 @@ final class RivalController {
         return ResponseEntity.status(503).body(Map.of("code", "campaign-advice-busy"));
       }
       try (var pool = new ForkJoinPool(2)) {
-        return ResponseEntity.ok(RivalRepository.MATCH.advice(parse(body), pool));
+        return ResponseEntity.ok(RivalCoordinator.MATCH.advice(parse(body), pool));
       } finally {
         adviceSlot.release();
       }
@@ -120,26 +120,31 @@ final class RivalController {
   }
 
   private static ResponseEntity<Map<String, String>> invalidGame(Exception error) {
-    var season = error instanceof IllegalArgumentException ? error.getMessage() : "GAME";
+    String field = error instanceof IllegalArgumentException ? error.getMessage() : null;
+    var season =
+        switch (field) {
+          case "AUTUMN", "WINTER", "SPRING", "SUMMER", "FINALE", "SEED", "KEY" -> field;
+          case null, default -> "GAME";
+        };
     return ResponseEntity.badRequest()
-        .body(Map.of("code", "campaign-rival-invalid", "season", String.valueOf(season)));
+        .body(Map.of("code", "campaign-rival-invalid", "season", season));
   }
 
   @GetMapping("/{id}")
   State get(@PathVariable UUID id) {
-    return repository.get(id);
+    return coordinator.get(id);
   }
 
   @DeleteMapping("/{id}")
   State cancel(@PathVariable UUID id) {
-    return repository.cancel(id);
+    return coordinator.cancel(id);
   }
 
   @GetMapping(value = "/{id}/progress", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   ResponseEntity<StreamingResponseBody> progress(
       @PathVariable UUID id,
       @RequestHeader(name = "Last-Event-ID", required = false) @Nullable String cursor) {
-    repository.get(id);
+    coordinator.get(id);
     return results.stream(id, cursor);
   }
 }

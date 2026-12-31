@@ -268,7 +268,9 @@ An overload takes precedence over a
 missed departure. Forecast peaks are absolute ratios, while replay traces
 retain the sign of each flow.
 
-`Finale.day` evaluates one day. `Finale.evaluate` shares forecasts and daily
+`Finale.day` evaluates one day. Its bill matches the replay total, including
+the network charge for each upgraded transformer. The charge has no effect on
+the safety verdict or stars. `Finale.evaluate` shares forecasts and daily
 replays across plans, retaining the worst cause per unsafe day. Day numbers
 1–1,000 cycle through seasons. The [balance report](tech-stack.md#balance-report)
 compares finale plans across the same trial days.

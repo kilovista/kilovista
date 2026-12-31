@@ -56,8 +56,8 @@ final class ProgressResponse {
     }
     try {
       long value = Long.parseLong(number);
-      if (value >= MAX_EVENT_ID) {
-        throw new IllegalArgumentException("Progress cursor cannot be advanced safely");
+      if (value > MAX_EVENT_ID) {
+        throw new IllegalArgumentException("Progress cursor exceeds the maximum event ID");
       }
       return value;
     } catch (NumberFormatException exception) {

@@ -3,6 +3,7 @@
 
 package com.kilovista.engine.world.district;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -134,19 +135,24 @@ class TrialDaysTest {
     int target = 900;
     var plan = new FinalePhysics(FinaleEvent.CITY, season, owned, 0);
     var controller = physics.draws(plan.forecastDay(), owned, WorldCampaignTable.BATTERY);
-    var single =
-        TrialStats.read(
-            controller.apply(plan.compact(season.trial(1, target, CITY))),
-            WorldDistrict.SUBSTATION_KVA);
+    var single = controller.apply(plan.compact(season.trial(1, target, CITY)));
+    double network = CampaignPhysics.networkCharge(owned);
     var replay = new FinalePhysics(FinaleEvent.CITY, season, owned, 0);
     var control = physics.draws(replay.forecastDay(), owned, WorldCampaignTable.BATTERY);
     for (int i = 1; i <= 1000; i++) {
-      var actual =
-          TrialStats.read(
-              control.apply(replay.compact(season.trial(1, i, CITY))),
-              WorldDistrict.SUBSTATION_KVA);
+      var actual = control.apply(replay.compact(season.trial(1, i, CITY)));
       if (i == target) {
-        assertEquals(single, actual, "Same loading, driver, readiness and bill");
+        assertAll(
+            () ->
+                assertEquals(
+                    TrialStats.read(single, WorldDistrict.SUBSTATION_KVA),
+                    TrialStats.read(actual, WorldDistrict.SUBSTATION_KVA),
+                    "Same loading, driver and readiness"),
+            () ->
+                assertEquals(
+                    CampaignPlanner.bill(single, network),
+                    CampaignPlanner.bill(actual, network),
+                    "Same bill"));
       }
     }
   }

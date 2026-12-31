@@ -67,8 +67,8 @@ class OpenApiContractTest {
     }
 
     @Bean
-    RivalRepository runs() {
-      var runs = mock(RivalRepository.class);
+    RivalCoordinator runs() {
+      var runs = mock(RivalCoordinator.class);
       when(runs.submit(eq("new"), any())).thenReturn(ID);
       when(runs.submit(eq("used"), any()))
           .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
@@ -139,9 +139,12 @@ class OpenApiContractTest {
     contract.capture(get(finale + "/days/1?seed=1"));
     for (var path :
         List.of(
+            ROOT + "weather",
             ROOT + "weather?seed=0",
             ROOT + "plans/bad",
+            finale,
             finale + "?seed=0",
+            finale + "/days/1",
             finale + "/days/bad?seed=1",
             "/api/v1/world/days/bad")) {
       contract.capture(get(path));

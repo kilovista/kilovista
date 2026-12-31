@@ -160,7 +160,7 @@
         ],
         "responses": {
           "200": {
-            "description": "SSE snapshot or reset frames; heartbeat comments are allowed.",
+            "description": "SSE snapshots or a reset, with optional heartbeats. On reset, refresh status and resume from the returned ID even if it is lower.",
             "headers": {
               "Cache-Control": {
                 "schema": {

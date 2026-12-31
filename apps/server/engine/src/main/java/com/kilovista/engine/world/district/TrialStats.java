@@ -6,7 +6,7 @@ package com.kilovista.engine.world.district;
 import com.kilovista.engine.world.district.CampaignPhysics.Preview;
 
 /** One replayed day, including the worst site. */
-record TrialStats(double peak, int driver, boolean ready, double bill, int siteIndex) {
+record TrialStats(double peak, int driver, boolean ready, int siteIndex) {
   int code() {
     return overloaded() ? siteIndex * 4 + driver : ready ? 0 : 17;
   }
@@ -35,14 +35,7 @@ record TrialStats(double peak, int driver, boolean ready, double bill, int siteI
         }
       }
     }
-    var flows = preview.dispatch();
-    double bill =
-        preview.day().bill()
-            + flows.left().battery().cost()
-            + flows.right().battery().cost()
-            + flows.left().lostSolar()
-            + flows.right().lostSolar();
-    return new TrialStats(peak, driver, preview.day().ready(), bill, worstSite);
+    return new TrialStats(peak, driver, preview.day().ready(), worstSite);
   }
 
   String cause() {

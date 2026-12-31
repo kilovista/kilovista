@@ -10,7 +10,10 @@
   ],
   "properties": {
     "kind": { "enum": ["snapshot", "reset"] },
-    "eventId": { "$ref": "common.defs.json#/$defs/nonNegativeInteger" },
+    "eventId": {
+      "description": "Snapshot sequence number. A reset reuses the latest retained ID or zero when no snapshots remain.",
+      "$ref": "common.defs.json#/$defs/nonNegativeInteger"
+    },
     "runId": { "$ref": "common.defs.json#/$defs/uuidV7" },
     "status": { "enum": ["queued", "running", "completed", "cancelled", "failed"] },
     "terminal": { "type": "boolean" },

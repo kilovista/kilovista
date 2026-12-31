@@ -45,7 +45,7 @@ record StoredJobResults(
   }
 
   @Override
-  public void progress(UUID id, int[] snapshot, int completed, int total) {
+  public void progress(UUID id, Snapshot snapshot, int completed, int total) {
     events.append(id, snapshot, completed, total);
   }
 

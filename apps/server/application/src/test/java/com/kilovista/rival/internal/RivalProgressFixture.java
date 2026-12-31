@@ -20,8 +20,8 @@ public final class RivalProgressFixture {
   private RivalProgressFixture() {}
 
   public static MockMvc create(JobResults results, Function<UUID, @Nullable String> status) {
-    RivalRepository repository = mock(RivalRepository.class);
-    when(repository.get(any()))
+    RivalCoordinator coordinator = mock(RivalCoordinator.class);
+    when(coordinator.get(any()))
         .thenAnswer(
             call -> {
               if (status.apply(call.getArgument(0)) == null) {
@@ -29,6 +29,6 @@ public final class RivalProgressFixture {
               }
               return mock(RivalRepository.State.class);
             });
-    return MockMvcBuilders.standaloneSetup(new RivalController(repository, results)).build();
+    return MockMvcBuilders.standaloneSetup(new RivalController(coordinator, results)).build();
   }
 }

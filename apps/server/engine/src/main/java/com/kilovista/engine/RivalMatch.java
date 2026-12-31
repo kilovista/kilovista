@@ -36,8 +36,11 @@ public final class RivalMatch {
 
   public record Game(List<Plan> seasons, Plan finale, int seed) {
     private Rival.Game parse() {
-      if (seed < 1 || seasons.size() != Season.values().length) {
-        throw new IllegalArgumentException("Expected four seasons");
+      if (seed <= 0) {
+        throw new IllegalArgumentException("SEED");
+      }
+      if (seasons.size() != Season.values().length) {
+        throw new IllegalArgumentException("GAME");
       }
       return new Rival.Game(
           IntStream.range(0, 4)
@@ -48,6 +51,14 @@ public final class RivalMatch {
   }
 
   public record Work(String version, UUID id, int round, int portion, Finale.Portion task) {
+    public boolean accepts(Result result) {
+      return id.equals(result.id())
+          && round == result.round()
+          && portion == result.portion()
+          && version.equals(result.version())
+          && task.accepts(result.slices());
+    }
+
     public Result run() {
       if (!VERSION.equals(version)) {
         throw new IllegalArgumentException("Incompatible rival rules");
@@ -56,8 +67,11 @@ public final class RivalMatch {
     }
   }
 
-  public record Result(
-      String version, UUID id, int round, int portion, List<Finale.Slice> slices) {}
+  public record Result(String version, UUID id, int round, int portion, List<Finale.Slice> slices) {
+    public Result {
+      slices = List.copyOf(slices);
+    }
+  }
 
   public record Step(
       List<Work> work,

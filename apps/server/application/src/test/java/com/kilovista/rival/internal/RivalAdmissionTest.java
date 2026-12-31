@@ -5,12 +5,15 @@ package com.kilovista.rival.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.kilovista.result.api.JobResults;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,14 +25,16 @@ class RivalAdmissionTest {
   private static MockMvc mvc() {
     var results = mock(JobResults.class);
     var runs =
-        new RivalRepository(
-            mock(JdbcTemplate.class),
+        new RivalCoordinator(
+            new RivalRepository(mock(JdbcTemplate.class)),
             mock(PlatformTransactionManager.class),
             results,
             mock(ApplicationEventPublisher.class),
             mock(RivalBroker.class),
             ObservationRegistry.NOOP);
-    return MockMvcBuilders.standaloneSetup(new RivalController(runs, results)).build();
+    return MockMvcBuilders.standaloneSetup(
+            new RivalController(runs, results), new RivalController.AdviceController())
+        .build();
   }
 
   private static final String PLAN = "{\"items\":[],\"night\":\"half\",\"timers\":\"sync\"}";
@@ -70,6 +75,31 @@ class RivalAdmissionTest {
   void rejectsEmptyAndOversizedKeys() throws Exception {
     for (var invalid : List.of(" ", "x".repeat(129))) {
       assertEquals(400, submit(invalid, PLAN), "Key length " + invalid.length());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "/advice"})
+  void reportsTheSeedForInvalidValuesOnBothRoutes(String suffix) throws Exception {
+    var server = mvc();
+    for (String seed : List.of("0", "-1", "1.5", "null", "\"1\"", "2147483648")) {
+      var response =
+          server
+              .perform(
+                  MockMvcRequestBuilders.post(RivalController.ROOT + suffix)
+                      .contentType("application/json")
+                      .header("Idempotency-Key", "invalid-seed")
+                      .content(AdviceHttpTest.BODY.replace(":7", ":" + seed)))
+              .andExpect(status().isBadRequest())
+              .andReturn()
+              .getResponse();
+      assertEquals(
+          RivalRepository.JSON
+              .createObjectNode()
+              .put("code", "campaign-rival-invalid")
+              .put("season", "SEED"),
+          RivalRepository.JSON.readTree(response.getContentAsString()),
+          seed);
     }
   }
 

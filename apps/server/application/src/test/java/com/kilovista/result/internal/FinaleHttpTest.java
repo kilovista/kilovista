@@ -19,6 +19,7 @@ import java.util.concurrent.ForkJoinPool;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
@@ -46,8 +47,6 @@ class FinaleHttpTest {
         .andExpect(jsonPath("$.finale.prices.WB").value(60))
         .andExpect(jsonPath("$.finale.spreadFee").value(8));
     for (var path : List.of(ROOT + PLAN, ROOT + PLAN + "/days/1000")) {
-      mvc.perform(get(path)).andExpect(status().isBadRequest());
-      mvc.perform(get(path).param(SEED, "0")).andExpect(status().isBadRequest());
       var response =
           mvc.perform(get(path).param(SEED, "1"))
               .andExpect(status().isOk())
@@ -61,6 +60,21 @@ class FinaleHttpTest {
               .andReturn()
               .getResponse();
       assertEquals(304, cached.getStatus(), "Revalidated finale");
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"weather", "finales/half-sync", "finales/half-sync/days/1"})
+  void missingOrInvalidSeedUsesTheCampaignError(String path) throws Exception {
+    var mvc = MockMvcBuilders.standaloneSetup(new CampaignController()).build();
+    var expected = JSON.createObjectNode().put("code", "campaign-plan-invalid");
+    for (var query : List.of("", "?seed=", "?seed=0", "?seed=-1", "?seed=1.5", "?seed=bad")) {
+      var response =
+          mvc.perform(get(CampaignController.ROOT + "/" + path + query))
+              .andExpect(status().isBadRequest())
+              .andReturn()
+              .getResponse();
+      assertEquals(expected, JSON.readTree(response.getContentAsString()), path + query);
     }
   }
 

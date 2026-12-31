@@ -3,6 +3,7 @@
 
 package com.kilovista.result.internal;
 
+import com.kilovista.result.api.JobResults.Snapshot;
 import com.kilovista.result.api.RunStatus;
 import java.sql.Array;
 import java.sql.SQLException;
@@ -33,21 +34,28 @@ public final class RunProgressRepository {
         .orElse(null);
   }
 
-  void append(UUID runId, int[] snapshot, int completed, int total) {
-    long eventId = nextEventId(runId, 0);
+  void append(UUID runId, Snapshot snapshot, int completed, int total) {
+    // The writer holds the run lock. Only committed snapshots count, even if a legacy
+    // reset reserved an ID at the end of the sequence without writing an event.
     int inserted =
         jdbc.update(
             """
+            WITH next_event AS (
+                UPDATE run_record r SET progress_last_event_id = (
+                    SELECT COALESCE(max(event_id), 0) + 1
+                    FROM run_progress_event WHERE run_id = r.run_id
+                )
+                WHERE r.run_id = ?
+                RETURNING run_id, progress_last_event_id, status
+            )
             INSERT INTO run_progress_event (
                 run_id, event_id, status, completed_units, total_units, rival_snapshot)
-            SELECT run_id, ?, status, ?, ?, ?
-            FROM run_record WHERE run_id = ?
+            SELECT run_id, progress_last_event_id, status, ?, ?, ? FROM next_event
             """,
-            eventId,
+            runId,
             completed,
             total,
-            snapshot,
-            runId);
+            parameters(snapshot));
     if (inserted != ONE_ROW) {
       throw new IllegalStateException("Run progress snapshot was not persisted");
     }
@@ -74,29 +82,25 @@ public final class RunProgressRepository {
         runId);
   }
 
-  /** Reserves a run-scoped ID for a reset without adding it to replay history. */
-  public long reserveResetId(UUID runId, long minimumAfter) {
-    if (minimumAfter < 0) {
-      throw new IllegalArgumentException("Reset cursor must be nonnegative");
-    }
-    return nextEventId(runId, minimumAfter);
-  }
-
   public @Nullable CursorState cursorState(UUID runId, long eventId) {
     return jdbc
         .query(
             """
-            SELECT r.progress_last_event_id,
+            SELECT r.status, r.progress_last_event_id,
                 (SELECT min(event_id) FROM run_progress_event WHERE run_id = r.run_id)
                     AS oldest_event_id,
+                COALESCE((SELECT max(event_id) FROM run_progress_event WHERE run_id = r.run_id), 0)
+                    AS latest_event_id,
                 EXISTS (SELECT 1 FROM run_progress_event
                     WHERE run_id = r.run_id AND event_id = ?) AS present
             FROM run_record r WHERE r.run_id = ?
             """,
             (row, index) ->
                 new CursorState(
+                    row.getString("status"),
                     row.getLong("progress_last_event_id"),
                     row.getObject("oldest_event_id", Long.class),
+                    row.getLong("latest_event_id"),
                     row.getBoolean("present")),
             eventId,
             runId)
@@ -106,26 +110,11 @@ public final class RunProgressRepository {
   }
 
   public record CursorState(
-      long lastReservedEventId, @Nullable Long oldestEventId, boolean present) {}
-
-  private long nextEventId(UUID runId, long minimumAfter) {
-    List<Long> ids =
-        jdbc.query(
-            """
-            UPDATE run_record
-            SET progress_last_event_id = GREATEST(progress_last_event_id, ?) + 1
-            WHERE run_id = ? AND GREATEST(progress_last_event_id, ?) < 9007199254740991
-            RETURNING progress_last_event_id
-            """,
-            (row, index) -> row.getLong(1),
-            minimumAfter,
-            runId,
-            minimumAfter);
-    if (ids.size() != ONE_ROW) {
-      throw new IllegalStateException("Run progress identifier is unavailable");
-    }
-    return ids.getFirst();
-  }
+      String status,
+      long lastReservedEventId,
+      @Nullable Long oldestEventId,
+      long latestEventId,
+      boolean present) {}
 
   /** Removes terminal history only after its full 24-hour retention period. */
   public int pruneExpiredTerminalEvents() {
@@ -140,9 +129,19 @@ public final class RunProgressRepository {
         TERMINAL_RETENTION_HOURS);
   }
 
-  private static RunProgressEvent.Parameters parameters(Array snapshot) throws SQLException {
+  private static int[] parameters(Snapshot snapshot) {
+    return new int[] {
+      snapshot.round(),
+      snapshot.plansStart(),
+      snapshot.plansLeft(),
+      snapshot.bestSafe(),
+      snapshot.bestDays()
+    };
+  }
+
+  private static Snapshot parameters(Array snapshot) throws SQLException {
     var v = (Integer[]) snapshot.getArray();
-    return new RunProgressEvent.Parameters(v[0], v[1], v[2], v[3], v[4]);
+    return new Snapshot(v[0], v[1], v[2], v[3], v[4]);
   }
 
   public List<RunProgressEvent> findAfter(UUID runId, long eventId, int limit) {

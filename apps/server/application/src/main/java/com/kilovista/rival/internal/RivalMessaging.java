@@ -28,7 +28,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 @Configuration(proxyBeanMethods = false)
 @EnableAsync
 record RivalMessaging(
-    RivalRepository runs,
+    RivalCoordinator coordinator,
     JdbcTemplate jdbc,
     IncompleteEventPublications publications,
     KafkaProperties properties,
@@ -45,7 +45,7 @@ record RivalMessaging(
             work ->
                 MessageBuilder.withPayload(RivalRepository.JSON.writeValueAsString(work))
                     .setHeader(KafkaHeaders.PARTITION, work.portion() % PARTITIONS)
-                    .setHeader(RivalRepository.TRACE, runs.getObject().traceparent(work.id()))
+                    .setHeader(RivalCoordinator.TRACE, runs.getObject().traceparent(work.id()))
                     .build())
         .route(Work.class, work -> RoutingTarget.forTarget("rival.portions").withoutKey())
         .build();
@@ -55,7 +55,7 @@ record RivalMessaging(
       topics = {"rival.results", "rival.portions.dlt"},
       groupId = "rival-server")
   void receive(String payload, @Header(KafkaHeaders.RECEIVED_TOPIC) String topic) {
-    runs.receive(payload, topic.endsWith(".dlt"));
+    coordinator.receive(payload, topic.endsWith(".dlt"));
   }
 
   @Scheduled(fixedDelay = 30000)

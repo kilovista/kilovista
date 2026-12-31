@@ -7,13 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.kilovista.result.api.RunStatus;
+import com.kilovista.result.internal.RunProgressRepository.CursorState;
 import com.kilovista.rival.internal.RivalProgressFixture;
 import java.time.Duration;
 import java.util.HashSet;
@@ -90,7 +90,7 @@ class ProgressStreamTest {
     long completedId = 44;
     when(repository.status(ID)).thenReturn(running());
     when(repository.cursorState(ID, lastId))
-        .thenReturn(new RunProgressRepository.CursorState(completedId, lastId, true));
+        .thenReturn(new CursorState(running(), completedId, lastId, completedId, true));
     when(repository.findAfter(ID, lastId, 100))
         .thenReturn(List.of(event(completedId, RunStatus.COMPLETED)));
 
@@ -114,21 +114,18 @@ class ProgressStreamTest {
     long oldest = 42;
     when(repository.status(ID)).thenReturn(running());
     when(repository.cursorState(ID, cursor))
-        .thenReturn(new RunProgressRepository.CursorState(44, oldest, false));
-    when(repository.reserveResetId(ID, cursor)).thenReturn(45L);
+        .thenReturn(new CursorState(running(), 44, oldest, 44, false));
 
     MvcResult complete = streamAfter(RUN_ID + ":" + cursor);
-    assertReset(complete, "CURSOR_EXPIRED", 45);
+    assertReset(complete, "CURSOR_EXPIRED", 44);
   }
 
   @Test
-  void missingRetainedCursorResetsWithoutReplayingLaterEvents() throws Exception {
+  void legacyResetIdsPointBackToTheLastRetainedSnapshot() throws Exception {
     when(repository.status(ID)).thenReturn(running());
-    when(repository.cursorState(ID, 43))
-        .thenReturn(new RunProgressRepository.CursorState(44, 42L, false));
-    when(repository.reserveResetId(ID, 43)).thenReturn(45L);
+    when(repository.cursorState(ID, 43)).thenReturn(new CursorState(running(), 44, 42L, 42, false));
 
-    assertReset(streamAfter(RUN_ID + ":43"), "CURSOR_MISSING", 45);
+    assertReset(streamAfter(RUN_ID + ":43"), "CURSOR_MISSING", 42);
   }
 
   @Test
@@ -136,13 +133,10 @@ class ProgressStreamTest {
     long cursor = 43;
     when(repository.status(ID)).thenReturn(running());
     when(repository.cursorState(ID, cursor))
-        .thenReturn(new RunProgressRepository.CursorState(42, 42L, false));
-    when(repository.reserveResetId(ID, cursor)).thenReturn(44L);
+        .thenReturn(new CursorState(running(), 42, 42L, 42, false));
 
     MvcResult reset = streamAfter(RUN_ID + ":" + cursor);
-    assertReset(reset, "SERVER_RESTARTED", 44);
-    assertTrue(
-        payload(reset.getResponse().getContentAsString()).required("eventId").longValue() > cursor);
+    assertReset(reset, "SERVER_RESTARTED", 42);
   }
 
   @Test
@@ -150,10 +144,9 @@ class ProgressStreamTest {
     String other = "018f7e2a-4b1c-7abc-8def-0123456789b0";
     long cursor = 44;
     when(repository.status(ID)).thenReturn(running());
-    when(repository.reserveResetId(ID, 0)).thenReturn(45L);
 
-    assertReset(streamAfter(other + ":" + cursor), "CURSOR_RUN_MISMATCH", 45);
-    verify(repository).reserveResetId(ID, 0);
+    when(repository.cursorState(ID, 0)).thenReturn(new CursorState(running(), 3, 1L, 3, false));
+    assertReset(streamAfter(other + ":" + cursor), "CURSOR_RUN_MISMATCH", 3);
   }
 
   @Test
@@ -161,7 +154,7 @@ class ProgressStreamTest {
     long eventId = 44;
     when(repository.status(ID)).thenReturn(running());
     when(repository.cursorState(ID, eventId - 1))
-        .thenReturn(new RunProgressRepository.CursorState(eventId, eventId - 1, true));
+        .thenReturn(new CursorState(running(), eventId, eventId - 1, eventId, true));
     when(repository.findAfter(ID, eventId - 1, 100))
         .thenReturn(List.of(event(eventId, RunStatus.COMPLETED)));
 
@@ -229,8 +222,7 @@ class ProgressStreamTest {
       throws Exception {
     var last = event(2, status);
     when(repository.status(ID)).thenReturn(status.databaseValue());
-    when(repository.cursorState(ID, 1))
-        .thenReturn(new RunProgressRepository.CursorState(1, 1L, true));
+    when(repository.cursorState(ID, 1)).thenReturn(new CursorState(running(), 1, 1L, 1, true));
     when(repository.findAfter(ID, 1, 100)).thenReturn(List.of()).thenReturn(List.of(last));
     when(repository.findAfter(ID, 1, 1)).thenReturn(List.of(last));
 
@@ -241,7 +233,7 @@ class ProgressStreamTest {
     assertEquals(status.databaseValue(), snapshot.required("status").stringValue());
 
     when(repository.cursorState(ID, 2))
-        .thenReturn(new RunProgressRepository.CursorState(2, 1L, true));
+        .thenReturn(new CursorState(status.databaseValue(), 2, 1L, 2, true));
     assertEquals("", streamAfter(RUN_ID + ":2").getResponse().getContentAsString());
   }
 
@@ -256,7 +248,7 @@ class ProgressStreamTest {
         .andExpect(status().isBadRequest());
     mvc.perform(
             get("/api/v1/campaign/rivals/{runId}/progress", RUN_ID)
-                .header("Last-Event-ID", RUN_ID + ":9007199254740991"))
+                .header("Last-Event-ID", RUN_ID + ":9007199254740992"))
         .andExpect(status().isBadRequest());
   }
 
@@ -303,15 +295,13 @@ class ProgressStreamTest {
   void resetAfterAllEventsArePruned() throws Exception {
     when(repository.status(ID)).thenReturn("cancelled");
     when(repository.cursorState(ID, 42))
-        .thenReturn(new RunProgressRepository.CursorState(42, null, false));
-    when(repository.reserveResetId(ID, 42)).thenReturn(43L);
-    assertReset(streamAfter(RUN_ID + ":42"), "CURSOR_EXPIRED", 43);
+        .thenReturn(new CursorState("cancelled", 42, null, 0, false));
+    assertReset(streamAfter(RUN_ID + ":42"), "CURSOR_EXPIRED", 0);
   }
 
   @Test
   void invalidProgressBoundsAreRejectedBeforeQuerying() {
     var events = new RunProgressRepository(mock(JdbcTemplate.class));
-    Assertions.assertThrows(IllegalArgumentException.class, () -> events.reserveResetId(ID, -1));
     Assertions.assertThrows(IllegalArgumentException.class, () -> events.findAfter(ID, -1, 1));
     Assertions.assertThrows(IllegalArgumentException.class, () -> events.findAfter(ID, 0, 0));
   }

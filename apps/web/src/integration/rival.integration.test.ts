@@ -28,15 +28,28 @@ test.skipIf(!base)(
     const key = crypto.randomUUID();
     const receipt: RivalAccepted = await api.submitRival(request, key);
     expect(await api.submitRival(request, key)).toEqual(receipt);
+    await expect(api.submitRival({ ...request, seed: 2 }, key)).rejects.toMatchObject({
+      status: 409,
+    });
     const events = api.streamRivalProgress(receipt.id);
     const first = await events.next();
     await events.return(undefined);
     expect(first.value?.data.status).toBe('queued');
     let last;
     for await (const event of api.streamRivalProgress(receipt.id, first.value?.id)) {
-      last = event.data.status;
+      last = event;
     }
-    expect(last).toBe('completed');
+    expect(last?.data.status).toBe('completed');
+    const future = receipt.id + ':' + Number.MAX_SAFE_INTEGER;
+    const resets = api.streamRivalProgress(receipt.id, future);
+    const reset = await resets.next();
+    expect(reset.value).toMatchObject({
+      id: last?.id,
+      data: { kind: 'reset', resetReason: 'SERVER_RESTARTED', terminal: true },
+    });
+    expect((await resets.next()).done).toBe(true);
+    const resumed = api.streamRivalProgress(receipt.id, reset.value?.id);
+    expect((await resumed.next()).done).toBe(true);
     const status: RivalStatus = await api.getRival(receipt.id);
     expect(status.answer?.game.seasons).toHaveLength(4);
     expect(status.done).toBe(status.total);

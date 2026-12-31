@@ -3,7 +3,9 @@
 
 package com.kilovista.result.internal;
 
+import com.kilovista.result.api.JobResults.Snapshot;
 import com.kilovista.result.api.RunStatus;
+import com.kilovista.result.internal.RunProgressRepository.CursorState;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -50,10 +52,16 @@ final class RunProgressStreamService {
 
   void write(UUID runId, long afterEventId, @Nullable String resetReason, OutputStream output)
       throws IOException {
-    String reason = resetReason == null ? cursorResetReason(runId, afterEventId) : resetReason;
-    if (reason != null) {
-      writeReset(output, runId, afterEventId, reason);
-      return;
+    if (resetReason != null || afterEventId != 0) {
+      var state = repository.cursorState(runId, afterEventId);
+      if (state == null) {
+        return;
+      }
+      String reason = resetReason == null ? cursorResetReason(state, afterEventId) : resetReason;
+      if (reason != null) {
+        writeReset(output, runId, state, reason);
+        return;
+      }
     }
     replayAndPoll(runId, afterEventId, output);
   }
@@ -85,17 +93,10 @@ final class RunProgressStreamService {
     }
   }
 
-  private @Nullable String cursorResetReason(UUID runId, long afterEventId) {
-    if (afterEventId == 0) {
-      return null;
-    }
-    RunProgressRepository.CursorState state = repository.cursorState(runId, afterEventId);
-    if (state == null) {
-      return "CURSOR_MISSING";
-    }
+  private static @Nullable String cursorResetReason(CursorState state, long afterEventId) {
     Long oldest = state.oldestEventId();
     if (oldest == null) {
-      return runIsTerminal(runId) ? "CURSOR_EXPIRED" : "SERVER_RESTARTED";
+      return terminal(state.status()) ? "CURSOR_EXPIRED" : "SERVER_RESTARTED";
     }
     if (afterEventId < oldest) {
       return "CURSOR_EXPIRED";
@@ -106,10 +107,11 @@ final class RunProgressStreamService {
     return state.present() ? null : "CURSOR_MISSING";
   }
 
-  private void writeReset(OutputStream output, UUID runId, long afterEventId, String reason)
+  private static void writeReset(OutputStream output, UUID runId, CursorState state, String reason)
       throws IOException {
-    long eventId = repository.reserveResetId(runId, afterEventId);
-    String status = Objects.requireNonNull(repository.status(runId));
+    // Resuming after a reset must point to retained history, even across legacy gaps.
+    long eventId = state.latestEventId();
+    String status = state.status();
     ProgressSnapshot payload =
         new ProgressSnapshot("reset", eventId, runId, status, terminal(status), null, reason);
     writeFrame(output, runId, eventId, "reset", payload);
@@ -173,8 +175,7 @@ final class RunProgressStreamService {
         || Objects.equals(status, RunStatus.CANCELLED.databaseValue());
   }
 
-  private record Progress(
-      long completedUnits, long totalUnits, RunProgressEvent.Parameters parameters) {}
+  private record Progress(long completedUnits, long totalUnits, Snapshot parameters) {}
 
   private record ProgressSnapshot(
       String kind,

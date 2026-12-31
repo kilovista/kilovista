@@ -106,17 +106,24 @@ export function useRival() {
         if (abort.signal.aborted) {
           return;
         }
-        if (data.runId !== id || data.eventId <= sequence) {
+        if (data.runId !== id || (data.kind !== 'reset' && data.eventId <= sequence)) {
           continue;
         }
         sequence = data.eventId;
         cursor = eventId;
+        if (data.kind === 'reset') {
+          // The next status read establishes the baseline for this cursor.
+          latestRound = 0;
+          latestDone = -1;
+          return;
+        }
         if (data.terminal || !data.progress) {
           return;
         }
         report({
           ...status,
           ...data.progress.parameters,
+          status: data.status,
           done: data.progress.completedUnits,
           total: data.progress.totalUnits,
         });

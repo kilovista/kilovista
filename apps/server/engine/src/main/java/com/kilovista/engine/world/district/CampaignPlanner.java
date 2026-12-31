@@ -147,14 +147,17 @@ public final class CampaignPlanner {
     return day(preview, network, WorldDistrict.SUBSTATION_KVA);
   }
 
+  static Bill bill(Preview preview, double network) {
+    double energy = preview.day().bill();
+    var plan = preview.dispatch();
+    double battery = plan.left().battery().cost() + plan.right().battery().cost();
+    double lost = plan.left().lostSolar() + plan.right().lostSolar();
+    return new Bill(energy, battery, network, lost, energy + battery + network + lost);
+  }
+
   static Day day(Preview preview, double network, int rating) {
     var run = preview.day();
     var plan = preview.dispatch();
-    var a = plan.left();
-    var b = plan.right();
-    double battery = a.battery().cost() + b.battery().cost();
-    double lost = a.lostSolar() + b.lostSolar();
-    var bill = new Bill(run.bill(), battery, network, lost, run.bill() + battery + network + lost);
     var sites = new LinkedHashMap<String, List<Double>>();
     double peak = -1;
     String site = SITES.getFirst();
@@ -177,8 +180,8 @@ public final class CampaignPlanner {
         site,
         step,
         peak,
-        bill,
-        a.curtailedKwh() + b.curtailedKwh(),
+        bill(preview, network),
+        plan.left().curtailedKwh() + plan.right().curtailedKwh(),
         preview.charge());
   }
 

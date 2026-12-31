@@ -6,72 +6,40 @@ package com.kilovista.rival.internal;
 import com.kilovista.engine.RivalMatch;
 import com.kilovista.engine.RivalMatch.Game;
 import com.kilovista.engine.RivalMatch.Result;
+import com.kilovista.engine.RivalMatch.Step;
 import com.kilovista.engine.RivalMatch.Work;
-import com.kilovista.result.api.JobResults;
-import com.kilovista.result.api.RunStatus;
-import io.micrometer.observation.Observation;
-import io.micrometer.observation.ObservationRegistry;
-import io.micrometer.observation.transport.ReceiverContext;
-import io.micrometer.observation.transport.SenderContext;
+import com.kilovista.result.api.JobResults.Snapshot;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-final class RivalRepository {
+record RivalRepository(JdbcTemplate jdbc) {
   static final JsonMapper JSON =
       JsonMapper.builder()
+          .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+          .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
           .enable(
               DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES,
               DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES,
               DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES)
           .build();
 
-  private final JdbcTemplate jdbc;
-
-  private final TransactionTemplate tx;
-
-  private final JobResults results;
-
-  private final ApplicationEventPublisher events;
-
-  static final String TRACE = "traceparent";
-
-  private final ObservationRegistry observations;
-
-  private final RivalBroker broker;
-
-  static final RivalMatch MATCH = new RivalMatch();
-
-  RivalRepository(
-      JdbcTemplate jdbc,
-      PlatformTransactionManager manager,
-      JobResults results,
-      ApplicationEventPublisher events,
-      RivalBroker broker,
-      ObservationRegistry observations) {
-    this.observations = observations;
-    this.broker = broker;
-    this.jdbc = jdbc;
-    this.tx = new TransactionTemplate(manager);
-    this.results = results;
-    this.events = events;
-  }
+  private static final String PENDING =
+      """
+      SELECT task FROM rival_work JOIN rival_run USING(run_id,round)
+      LEFT JOIN rival_result USING(run_id,round,portion)
+      WHERE run_id=? AND result IS NULL
+      """;
 
   record State(
       UUID id,
@@ -86,31 +54,9 @@ final class RivalRepository {
       String version,
       @Nullable JsonNode answer,
       @Nullable String failure) {
-    int[] snapshot() {
-      return new int[] {round, plansStart, plansLeft, bestSafe, bestDays};
+    Snapshot snapshot() {
+      return new Snapshot(round, plansStart, plansLeft, bestSafe, bestDays);
     }
-  }
-
-  boolean available() {
-    return broker.available();
-  }
-
-  UUID submit(String key, Game game) {
-    if (key.isBlank() || key.length() > 128) {
-      throw new IllegalArgumentException("KEY");
-    }
-    MATCH.validate(game);
-    var headers = new HashMap<String, String>();
-    var context =
-        new SenderContext<Map<String, String>>((ignored, name, value) -> headers.put(name, value));
-    context.setCarrier(headers);
-    // Looking up the broker can be slow, so it happens before the transaction takes its locks.
-    boolean online = broker.resolved();
-    return Observation.createNotStarted("rival.submit", () -> context, observations)
-        .observe(
-            () ->
-                Objects.requireNonNull(
-                    tx.execute(ignored -> admit(key, game, headers.get(TRACE), online))));
   }
 
   @Nullable String traceparent(UUID id) {
@@ -119,21 +65,19 @@ final class RivalRepository {
         "SELECT max(traceparent) FROM rival_run WHERE run_id=?", String.class, id);
   }
 
-  private UUID admit(String key, Game game, @Nullable String traceparent, boolean online) {
-    jdbc.execute("SELECT pg_advisory_xact_lock(31928761)");
-    var existing =
-        jdbc.query(
-            "SELECT run_id FROM rival_run WHERE request_key=? FOR UPDATE",
-            (row, i) -> row.getObject(1, UUID.class),
-            key);
-    if (!existing.isEmpty()) {
-      var id = existing.getFirst();
-      if (!game(id).equals(game)) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT);
-      }
-      return id;
-    }
-    var id = results.enqueue();
+  @Nullable UUID lockRequest(String key) {
+    // Serialize first use of a key even before its row exists. Always compare the full key.
+    jdbc.queryForObject(
+        "SELECT pg_advisory_xact_lock(hashtextextended(?, 31928761))", Object.class, key);
+    return jdbc
+        .queryForList(
+            "SELECT run_id FROM rival_run WHERE request_key=? FOR UPDATE", UUID.class, key)
+        .stream()
+        .findFirst()
+        .orElse(null);
+  }
+
+  void insert(UUID id, String key, Game game, @Nullable String traceparent) {
     jdbc.update(
         "INSERT INTO rival_run(run_id,request_key,game,version,traceparent) VALUES (?,?,?,?,?)",
         id,
@@ -141,18 +85,16 @@ final class RivalRepository {
         JSON.writeValueAsString(game),
         RivalMatch.VERSION,
         traceparent);
-    advance(id, game, List.of(), online);
-    return id;
   }
 
-  private Game game(UUID id) {
+  Game game(UUID id) {
     return JSON.readValue(
         Objects.requireNonNull(
             jdbc.queryForObject("SELECT game FROM rival_run WHERE run_id=?", String.class, id)),
         Game.class);
   }
 
-  State get(UUID id) {
+  Optional<State> find(UUID id) {
     return jdbc
         .query(
             """
@@ -176,93 +118,52 @@ final class RivalRepository {
             },
             id)
         .stream()
-        .findFirst()
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        .findFirst();
   }
 
-  State cancel(UUID id) {
-    return Objects.requireNonNull(
-        tx.execute(
-            ignored -> {
-              if (results.lockActive(id)) {
-                finish(id, RunStatus.CANCELLED, null, null);
-              }
-              return get(id);
-            }));
-  }
-
-  private void finish(
-      UUID id, RunStatus status, @Nullable String answer, @Nullable String failure) {
-    results.finish(id, status);
+  void finish(UUID id, @Nullable String answer, @Nullable String failure) {
     jdbc.update("UPDATE rival_run SET answer=?,failure=? WHERE run_id=?", answer, failure, id);
     jdbc.update("DELETE FROM rival_work WHERE run_id=?", id);
-    var state = get(id);
-    results.progress(id, state.snapshot(), state.done(), state.total());
   }
 
-  void receive(String message, boolean dead) {
-    var node = JSON.readTree(message);
-    var id = UUID.fromString(node.path("id").asString());
-    boolean online = broker.resolved();
-    tx.executeWithoutResult(
-        ignored -> {
-          if (!results.lockActive(id)) {
-            return;
-          }
-          var state = get(id);
-          if (!RivalMatch.VERSION.equals(state.version())
-              || !state.version().equals(node.path("version").asString())) {
-            finish(id, RunStatus.FAILED, null, "Incompatible rival rules");
-          } else if (dead) {
-            finish(id, RunStatus.FAILED, null, "Portion failed after three attempts");
-          } else if (state.round() == node.path("round").asInt()) {
-            store(state, JSON.treeToValue(node, Result.class), message, online);
-          }
-        });
+  // This and the recovery sweep use the same definition of an outstanding assignment.
+  @Nullable String pending(UUID id, int round, int portion) {
+    return jdbc
+        .queryForList(PENDING + " AND round=? AND portion=?", String.class, id, round, portion)
+        .stream()
+        .findFirst()
+        .orElse(null);
   }
 
-  private void store(State state, Result result, String message, boolean online) {
-    var id = state.id();
-    if (result.portion() < 0
-        || result.portion() >= state.total()
-        || jdbc.update(
-                """
-          INSERT INTO rival_result VALUES (?,?,?,?) ON CONFLICT DO NOTHING
-          """,
-                id,
-                state.round(),
-                result.portion(),
-                message)
-            == 0) {
-      return;
+  boolean store(Result result) {
+    int inserted =
+        jdbc.update(
+            "INSERT INTO rival_result VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+            result.id(),
+            result.round(),
+            result.portion(),
+            JSON.writeValueAsString(result));
+    if (inserted == 0) {
+      return false;
     }
-    if (RunStatus.QUEUED.databaseValue().equals(state.status())) {
-      results.start(id);
-      results.progress(id, state.snapshot(), 0, state.total());
-    }
-    jdbc.update("UPDATE rival_run SET touched=now(),done=done+1 WHERE run_id=?", id);
-    results.progress(id, state.snapshot(), state.done() + 1, state.total());
-    if (state.done() + 1 == state.total()) {
-      var rounds = new ArrayList<List<Result>>();
-      for (int round = 1; round <= state.round(); round++) {
-        rounds.add(
-            jdbc.query(
-                "SELECT result FROM rival_result WHERE run_id=? AND round=?",
-                (row, i) -> JSON.readValue(row.getString(1), Result.class),
-                id,
-                round));
-      }
-      var context = new ReceiverContext<Map<String, String>>(Map::get);
-      context.setCarrier(Map.of(TRACE, Objects.requireNonNullElse(traceparent(id), "")));
-      Observation.createNotStarted("rival.choose", () -> context, observations)
-          .contextualName("choose after round " + state.round())
-          .highCardinalityKeyValue("rival.round", Integer.toString(state.round()))
-          .observe(() -> advance(id, game(id), rounds, online));
-    }
+    jdbc.update("UPDATE rival_run SET touched=now(),done=done+1 WHERE run_id=?", result.id());
+    return true;
   }
 
-  private void advance(UUID id, Game game, List<List<Result>> rounds, boolean online) {
-    var step = MATCH.next(id, game, rounds);
+  List<List<Result>> rounds(UUID id, int count) {
+    var rounds = new ArrayList<List<Result>>();
+    for (int round = 1; round <= count; round++) {
+      rounds.add(
+          jdbc.query(
+              "SELECT result FROM rival_result WHERE run_id=? AND round=?",
+              (row, i) -> JSON.readValue(row.getString(1), Result.class),
+              id,
+              round));
+    }
+    return rounds;
+  }
+
+  void updateScore(UUID id, Step step) {
     jdbc.update(
         "UPDATE rival_run SET plans_start=?,plans_left=?,best_safe=?,best_days=? WHERE run_id=?",
         step.start(),
@@ -270,66 +171,39 @@ final class RivalRepository {
         step.bestSafe(),
         step.days(),
         id);
-    if (step.answer().isPresent()) {
-      finish(id, RunStatus.COMPLETED, JSON.writeValueAsString(step.answer().orElseThrow()), null);
-      return;
-    }
+  }
+
+  void startRound(UUID id, List<Work> work) {
     jdbc.update(
         "UPDATE rival_run SET round=round+1,done=0,total=?,touched=now() WHERE run_id=?",
-        step.work().size(),
+        work.size(),
         id);
     jdbc.batchUpdate(
         "INSERT INTO rival_work VALUES (?,?,?,?)",
-        step.work().stream()
+        work.stream()
             .map(w -> new Object[] {id, w.round(), w.portion(), JSON.writeValueAsString(w)})
             .toList());
-    if (online) {
-      step.work().forEach(events::publishEvent);
-    }
-    results.progress(
-        id,
-        new int[] {rounds.size() + 1, step.start(), step.left(), step.bestSafe(), step.days()},
-        0,
-        step.work().size());
   }
 
-  // RivalWorker skips records older than this two-minute reissue interval.
-  @Scheduled(fixedDelay = 10000)
-  void recover() {
-    var ids =
-        jdbc.query(
-            """
-            SELECT run_id FROM rival_run JOIN run_state USING(run_id)
-            WHERE terminal_at IS NULL AND touched<=now()-interval '2 minutes'
-            """,
-            (row, i) -> row.getObject(1, UUID.class));
-    if (ids.isEmpty() || !broker.resolved()) {
-      return;
-    }
-    for (var id : ids) {
-      tx.executeWithoutResult(ignored -> retry(id));
-    }
+  List<UUID> stalled() {
+    return jdbc.query(
+        """
+        SELECT run_id FROM rival_run JOIN run_state USING(run_id)
+        WHERE terminal_at IS NULL AND touched<=now()-interval '2 minutes'
+        """,
+        (row, index) -> row.getObject(1, UUID.class));
   }
 
-  private void retry(UUID id) {
-    if (!results.lockActive(id)) {
-      return;
-    }
-    if (jdbc.update(
+  List<Work> claimRetry(UUID id) {
+    int claimed =
+        jdbc.update(
             """
         UPDATE rival_run SET touched=now() WHERE run_id=? AND touched<=now()-interval '2 minutes'
         """,
-            id)
-        > 0) {
-      jdbc.query(
-              """
-          SELECT task FROM rival_work JOIN rival_run USING(run_id,round)
-          LEFT JOIN rival_result USING(run_id,round,portion)
-          WHERE run_id=? AND result IS NULL
-          """,
-              (row, i) -> JSON.readValue(row.getString(1), Work.class),
-              id)
-          .forEach(events::publishEvent);
+            id);
+    if (claimed == 0) {
+      return List.of();
     }
+    return jdbc.query(PENDING, (row, i) -> JSON.readValue(row.getString(1), Work.class), id);
   }
 }

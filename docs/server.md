@@ -12,14 +12,18 @@ stays in the browser.
 ## Java module boundary
 
 See the [repository map](development.md#repository-map) for the engine,
-server modules and worker. The rival module passes a snapshot of the round,
-plan counts and best score to `JobResults` in the same transaction as the search
-update. The result module owns the run and progress tables.
+server modules and worker. `RivalCoordinator` handles admission, delivery and
+round transitions. `RivalRepository` stores the game, work and results.
+The coordinator passes the round, plan counts and best score in a
+`JobResults.Snapshot` in the same transaction as the search update.
+The result module owns the run and progress tables.
 Its `run_state` view lets other modules read run IDs, status and terminal times.
 
 ## Rival recovery
 
 [Submit a game](api.md#submit-a-game) to start a search.
+Admission takes a transaction lock derived from the idempotency key before
+looking up the full key. Independent keys can proceed concurrently.
 PostgreSQL assigns a UUIDv7 and stores the run and its work together.
 When the broker name resolves, the same transaction also records Modulith
 publications. After commit, Modulith sends versioned JSON to
@@ -28,11 +32,16 @@ four and sends no key. A worker runs up to four consumers. Workers share a group
 They receive a run UUID, round, portion number and numeric plans.
 The game and request key stay in PostgreSQL. Offset acknowledgement follows
 the broker acknowledgement for `rival.results` or, after three failed attempts,
-`rival.portions.dlt`. When the server receives a dead letter or a result
-with a mismatched rules version, it fails the active run.
+`rival.portions.dlt`.
 
-The result consumer locks the run and inserts each portion once. It commits
-progress with the slices and either queues the next round or saves the answer.
+The server locks the active run and looks up the pending assignment by run ID,
+round and portion. It ignores duplicates, unknown portions and other rounds.
+A dead letter or incompatible rules version fails the run only for pending work.
+Each result must cover every assigned plan exactly once, in any order. Each
+slice must start on the assigned day and contain one valid code per day of
+the range. Invalid results leave the assignment open for a retry.
+The server commits progress with the accepted slices and either queues the
+next round or saves the answer.
 A restart reads committed rounds. Both processes defer their listeners until
 the bootstrap name resolves. The server checks every 30 seconds when retrying
 incomplete publications. A worker checks every 10 seconds. Its consumer group
@@ -50,6 +59,9 @@ plans. Grafana reads recent trace IDs from PostgreSQL, spans from Tempo and
 worker metrics from Prometheus.
 
 Reconnect to the progress URL with `Last-Event-ID` (`<uuid>:<number>`).
-The browser fetches status again after a reset. The server keeps up to
+Only stored snapshots advance the sequence. A reset returns the latest retained
+snapshot ID or zero if history is empty, then closes the stream. The browser
+accepts this ID even if it is lower than the previous one, fetches status again
+and resumes after that ID if the run is active. The server keeps up to
 1,000 snapshots per active run. Appending an event also prunes the events of
 runs that finished over 24 hours ago. See [integration tests](development.md#browser-and-api-tests).

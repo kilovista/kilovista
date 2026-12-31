@@ -178,6 +178,8 @@ quarter, or the first quarter the battery stayed empty or full through the peak.
 Otherwise `reason` is null.
 
 `GET /api/v1/campaign/weather?seed=7` returns the 1,000 evening temperatures and sunlight shares in finale order.
+The weather, finale summary and day endpoints return HTTP 400 with
+`{"code":"campaign-plan-invalid"}` for a missing or invalid seed.
 
 `POST /api/v1/campaign/rivals/advice` takes the body of a [submitted game](#submit-a-game)
 without an idempotency key. The server keeps seasonal purchases fixed and searches
@@ -206,7 +208,10 @@ curl -i http://localhost:8080/api/v1/campaign/rivals \
 
 Each plan lists all installed items. Night is `half` or `full`, timers are
 `sync` or `spread`. Invalid purchases or overspending return 400 with the
-season or `FINALE`. Use a nonblank key up to 128 characters. While retained,
+season or `FINALE`. Both submission and advice require an integer `seed` from
+1 to 2,147,483,647. An invalid seed returns HTTP 400 with
+`{"code":"campaign-rival-invalid","season":"SEED"}`.
+Use a nonblank key up to 128 characters. While retained,
 the same request and key return 202 with the same ID. Changing the game
 under that key returns 409.
 
