@@ -46,7 +46,7 @@ configure(javaProjects) {
     apply(plugin = "net.ltgt.nullaway")
 
     group = "com.kilovista"
-    version = "1.0.0"
+    version = "1.0.1"
 
     extensions.configure<JavaPluginExtension> {
         toolchain {

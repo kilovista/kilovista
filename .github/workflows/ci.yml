@@ -83,8 +83,9 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/trivy"
           for service in server worker web; do
-            image=$(docker compose --profile rival images -q "$service")
-            docker image save -o "$RUNNER_TEMP/app.tar" "$image"
+            # Use the running service's image name. Docker can reject the bare ID from images -q.
+            image=$(docker compose --profile rival ps --format '{{.Image}}' "$service")
+            docker image save -o "$RUNNER_TEMP/app.tar" "${image:?No running image for $service}"
             docker run --rm --user "$(id -u):$(id -g)" --cap-drop=ALL --read-only --tmpfs /tmp \
               -v "$RUNNER_TEMP/trivy:/cache" -v "$RUNNER_TEMP/app.tar:/app.tar:ro" \
               aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
