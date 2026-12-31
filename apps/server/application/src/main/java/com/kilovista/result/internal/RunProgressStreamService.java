@@ -3,23 +3,23 @@
 
 package com.kilovista.result.internal;
 
+import com.kilovista.result.api.JobProgress;
 import com.kilovista.result.api.JobResults.Snapshot;
-import com.kilovista.result.api.RunStatus;
+import com.kilovista.result.internal.ProgressReaders.Group;
+import com.kilovista.result.internal.ProgressReaders.Page;
 import com.kilovista.result.internal.RunProgressRepository.CursorState;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Replays committed progress, then polls for newly committed snapshots. */
-final class RunProgressStreamService {
+/** Follows local commits with bounded polling for other servers and missed notifications. */
+final class RunProgressStreamService implements JobProgress {
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
   private static final int PAGE_SIZE = 100;
@@ -32,15 +32,22 @@ final class RunProgressStreamService {
 
   private final Duration heartbeatInterval;
 
+  private final ProgressReaders readers = new ProgressReaders();
+
   private volatile boolean closing;
+
+  void committed(UUID id) {
+    readers.committed(id);
+  }
 
   @EventListener(ContextClosedEvent.class)
   void endStreams() {
     closing = true;
+    readers.wakeAll();
   }
 
   RunProgressStreamService(RunProgressRepository repository) {
-    this(repository, Duration.ofMillis(500), HEARTBEAT_INTERVAL);
+    this(repository, Duration.ofSeconds(5), HEARTBEAT_INTERVAL);
   }
 
   RunProgressStreamService(
@@ -50,7 +57,9 @@ final class RunProgressStreamService {
     this.heartbeatInterval = heartbeatInterval;
   }
 
-  void write(UUID runId, long afterEventId, @Nullable String resetReason, OutputStream output)
+  @Override
+  public void write(
+      UUID runId, long afterEventId, @Nullable String resetReason, OutputStream output)
       throws IOException {
     if (resetReason != null || afterEventId != 0) {
       var state = repository.cursorState(runId, afterEventId);
@@ -63,40 +72,56 @@ final class RunProgressStreamService {
         return;
       }
     }
-    replayAndPoll(runId, afterEventId, output);
+    Group group = readers.subscribe(runId);
+    try {
+      follow(runId, afterEventId, output, group);
+    } finally {
+      readers.unsubscribe(runId, group);
+    }
   }
 
-  private void replayAndPoll(UUID runId, long afterEventId, OutputStream output)
-      throws IOException {
-    long cursor = afterEventId;
+  private void follow(UUID runId, long after, OutputStream output, Group group) throws IOException {
+    long cursor = after;
     long lastWrite = System.nanoTime();
     while (!closing) {
-      List<RunProgressEvent> events = repository.findAfter(runId, cursor, PAGE_SIZE);
-      if (!events.isEmpty()) {
-        for (RunProgressEvent event : events) {
-          writeSnapshot(output, event);
-        }
-        RunProgressEvent last = events.getLast();
-        cursor = last.eventId();
+      // Capture the notification before reading. A commit during SQL or output wakes us too.
+      var window = group.current();
+      long position = cursor;
+      var page = window.read(position, () -> readPage(runId, position));
+      for (var event : page.events()) {
+        writeSnapshot(output, event);
+        cursor = event.eventId();
         lastWrite = System.nanoTime();
-        if (last.terminal()) {
-          return;
-        }
       }
-      if (events.size() == PAGE_SIZE) {
-        continue;
-      }
-      if (runIsTerminal(runId) && repository.findAfter(runId, cursor, 1).isEmpty()) {
+      if (page.finished() || closing) {
         return;
       }
-      lastWrite = awaitNextPoll(output, lastWrite);
+      if (page.events().size() < PAGE_SIZE) {
+        lastWrite = heartbeat(output, lastWrite);
+        group.await(window, pollInterval);
+      }
     }
+  }
+
+  private Page readPage(UUID id, long cursor) {
+    var events = repository.findAfter(id, cursor, PAGE_SIZE);
+    if (events.isEmpty()) {
+      var status = repository.status(id);
+      if (status == null || status.terminal()) {
+        // A terminal commit between the page and status reads must be replayed.
+        events = repository.findAfter(id, cursor, PAGE_SIZE);
+        if (events.isEmpty()) {
+          return new Page(events, true);
+        }
+      }
+    }
+    return new Page(events, !events.isEmpty() && events.getLast().terminal());
   }
 
   private static @Nullable String cursorResetReason(CursorState state, long afterEventId) {
     Long oldest = state.oldestEventId();
     if (oldest == null) {
-      return terminal(state.status()) ? "CURSOR_EXPIRED" : "SERVER_RESTARTED";
+      return state.status().terminal() ? "CURSOR_EXPIRED" : "SERVER_RESTARTED";
     }
     if (afterEventId < oldest) {
       return "CURSOR_EXPIRED";
@@ -111,29 +136,19 @@ final class RunProgressStreamService {
       throws IOException {
     // Resuming after a reset must point to retained history, even across legacy gaps.
     long eventId = state.latestEventId();
-    String status = state.status();
+    var status = state.status();
     ProgressSnapshot payload =
-        new ProgressSnapshot("reset", eventId, runId, status, terminal(status), null, reason);
+        new ProgressSnapshot(
+            "reset", eventId, runId, status.databaseValue(), status.terminal(), null, reason);
     writeFrame(output, runId, eventId, "reset", payload);
   }
 
-  private boolean runIsTerminal(UUID runId) {
-    String status = repository.status(runId);
-    return status == null || terminal(status);
-  }
-
-  private long awaitNextPoll(OutputStream output, long lastWrite) throws IOException {
+  private long heartbeat(OutputStream output, long lastWrite) throws IOException {
     long writeTime = lastWrite;
     if (System.nanoTime() - lastWrite >= heartbeatInterval.toNanos()) {
       output.write(": keep-alive\n\n".getBytes(StandardCharsets.UTF_8));
       output.flush();
       writeTime = System.nanoTime();
-    }
-    try {
-      Thread.sleep(pollInterval.toMillis());
-    } catch (InterruptedException exception) {
-      Thread.currentThread().interrupt();
-      throw new IOException("Progress stream was interrupted", exception);
     }
     return writeTime;
   }
@@ -167,12 +182,6 @@ final class RunProgressStreamService {
             + "\n\n";
     output.write(frame.getBytes(StandardCharsets.UTF_8));
     output.flush();
-  }
-
-  private static boolean terminal(String status) {
-    return Objects.equals(status, RunStatus.COMPLETED.databaseValue())
-        || Objects.equals(status, RunStatus.FAILED.databaseValue())
-        || Objects.equals(status, RunStatus.CANCELLED.databaseValue());
   }
 
   private record Progress(long completedUnits, long totalUnits, Snapshot parameters) {}

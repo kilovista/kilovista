@@ -47,6 +47,20 @@ afterEach(async () => {
   await i18n.changeLanguage('en');
 });
 
+it('keeps collapsed controls closed when the plan changes on a wide screen', () => {
+  vi.stubGlobal('innerWidth', 1080);
+  render(<Campaign />);
+  const controls = document.querySelector<HTMLDetailsElement>('.game-controls')!;
+  expect(controls.open).toBe(true);
+  controls.open = false;
+  fireEvent(controls, new Event('toggle'));
+  fireEvent.click(screen.getAllByRole('button', { name: /battery/ })[0]!);
+  expect(screen.getByText('80 homes')).toBeInTheDocument();
+  expect(controls.open).toBe(false);
+  fireEvent.click(controls.querySelector('summary')!);
+  expect(controls.open).toBe(true);
+});
+
 it('updates the plan, replays all draws and focuses the worst result', () => {
   vi.useFakeTimers();
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -65,10 +79,13 @@ it('updates the plan, replays all draws and focuses the worst result', () => {
   void act(() => vi.advanceTimersByTime(3000));
   expect(progress).toHaveAttribute('value', '97');
   expect(document.querySelector('[data-check=passed]')).toHaveTextContent('Day 1');
-  expect(screen.getByText(/cloudy day/)).toBeInTheDocument();
+  const heading = screen.getByRole('heading', { name: /cloudy day/ });
+  expect(heading).not.toHaveAttribute('aria-live');
+  expect(document.querySelector('output.world-sr-only')).toHaveTextContent(/cloudy day/);
   void act(() => vi.advanceTimersByTime(3000));
   expect(document.querySelector('[data-check=overload]')).toHaveTextContent('Day 2');
-  expect(screen.getByText(/Day 3 of 3/)).toBeInTheDocument();
+  expect(heading).toHaveTextContent(/Day 3 of 3/);
+  expect(document.querySelector('output.world-sr-only')).toHaveTextContent(/Day 3 of 3/);
   void act(() => vi.advanceTimersByTime(3000));
   expect(current()).toHaveTextContent('Result');
   expect(screen.getByText('The grid failed')).toHaveFocus();
@@ -346,6 +363,13 @@ it.each([
     />,
   );
   expect(view.container.querySelector('.outcome-hint')).toHaveTextContent('Hint: ' + expected);
+});
+
+it('uses a singular pronoun for a single remaining credit', () => {
+  const t = i18n.getFixedT('pl', 'world');
+  const amount = t('game.campaign.credit', { count: 1 });
+  expect(t('game.campaign.spend', { season: 'Jesienią', amount, count: 1 })).toContain('wydaj go');
+  expect(t('game.campaign.reserve', { count: 2 })).toContain('2 kredyty.');
 });
 
 it.each([

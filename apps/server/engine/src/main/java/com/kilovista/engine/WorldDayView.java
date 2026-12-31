@@ -13,6 +13,7 @@ import com.kilovista.engine.world.district.WorldDistrictRun;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.IntStream;
 
@@ -30,12 +31,24 @@ public record WorldDayView(
     boolean blockReady,
     double blockCost,
     double districtCost) {
+  public WorldDayView {
+    substationRatio = List.copyOf(substationRatio);
+    block = List.copyOf(block);
+  }
+
   public record Estate(
       List<Double> transformerRatio,
       List<List<Double>> feederRatios,
       List<House> houses,
       List<Car> cars,
-      double estateCost) {}
+      double estateCost) {
+    public Estate {
+      transformerRatio = List.copyOf(transformerRatio);
+      feederRatios = feederRatios.stream().map(List::copyOf).toList();
+      houses = List.copyOf(houses);
+      cars = List.copyOf(cars);
+    }
+  }
 
   public record House(
       int id,
@@ -47,7 +60,14 @@ public record WorldDayView(
       List<Integer> pvW,
       List<Integer> batteryW,
       List<Integer> netW,
-      double cost) {}
+      double cost) {
+    public House {
+      baseW = List.copyOf(baseW);
+      pvW = List.copyOf(pvW);
+      batteryW = List.copyOf(batteryW);
+      netW = List.copyOf(netW);
+    }
+  }
 
   public record Car(
       int houseId,
@@ -56,12 +76,24 @@ public record WorldDayView(
       long needWh,
       long shortWh,
       boolean ready,
-      List<Integer> chargingW) {}
+      List<Integer> chargingW) {
+    public Car {
+      chargingW = List.copyOf(chargingW);
+    }
+  }
 
   public record Block(
-      List<Integer> floorGroupsW, int heatPumpW, int pvW, int chargingW, double connectionRatio) {}
+      List<Integer> floorGroupsW, int heatPumpW, int pvW, int chargingW, double connectionRatio) {
+    public Block {
+      floorGroupsW = List.copyOf(floorGroupsW);
+    }
+  }
 
   public static WorldDayView simulate(int night, String timers, int battery) {
+    return prepare(night, timers, battery).get();
+  }
+
+  public static Supplier<WorldDayView> prepare(int night, String timers, int battery) {
     var scenario =
         new WorldScenario(
             WorldEstate.DEFAULT_SEED,
@@ -69,6 +101,10 @@ public record WorldDayView(
             night / 100.0,
             WorldScenario.Timers.valueOf(timers.toUpperCase(Locale.ROOT)),
             battery / 100.0);
+    return () -> simulate(scenario);
+  }
+
+  private static WorldDayView simulate(WorldScenario scenario) {
     var district = WorldDistrict.generate(scenario.seed());
     var run = WorldDistrictRun.simulate(district, scenario);
     return new WorldDayView(
@@ -123,8 +159,8 @@ public record WorldDayView(
       cars.add(
           new Car(
               id,
-              car.arrival().toString(),
-              car.departure().toString(),
+              car.arrival(run.steps().getFirst().start()).toString(),
+              car.departure(run.steps().getFirst().start()).toString(),
               Math.round(car.needWh()),
               Math.round(car.needWh() - result.deliveredWh()),
               result.ready(),

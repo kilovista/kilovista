@@ -27,12 +27,13 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Queue;
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 @AnalyzeClasses(
-    packages = {"com.kilovista", "io.kilovista.worker"},
+    packages = {"com.kilovista", "io.kilovista.worker", "io.kilovista.messaging"},
     importOptions = ImportOption.DoNotIncludeTests.class)
 @SuppressWarnings("PMD.LooseCoupling")
 class ArchitectureTest {
@@ -52,7 +53,16 @@ class ArchitectureTest {
           .resideInAPackage("com.kilovista.engine..")
           .should()
           .dependOnClassesThat()
-          .resideInAnyPackage(SPRING, "jakarta.servlet..", SQL, POSTGRES, "org.apache.kafka..");
+          .resideInAnyPackage(
+              SPRING,
+              "jakarta.servlet..",
+              "java.net..",
+              "java.nio.file..",
+              SQL,
+              POSTGRES,
+              "org.apache.kafka..",
+              JACKSON,
+              FASTERXML_JACKSON);
 
   private static final ArchRule PV_VALUES_AND_MODELS_ARE_PURE =
       noClasses()
@@ -88,6 +98,43 @@ class ArchitectureTest {
               "jakarta.servlet..",
               "com.kilovista.rival..",
               "com.kilovista.result..");
+
+  @ArchTest static final ArchRule simulationInternalsArePrivate = internalBoundary("simulation");
+
+  @ArchTest
+  static final ArchRule statelessSimulation =
+      noClasses()
+          .that()
+          .resideInAPackage("com.kilovista.simulation..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              SQL,
+              POSTGRES,
+              "javax.sql..",
+              "org.springframework.jdbc..",
+              "org.apache.kafka..",
+              "com.kilovista.result..",
+              "com.kilovista.rival..");
+
+  @ArchTest
+  static final ArchRule jobApiIsIndependentOfMvc =
+      noClasses()
+          .that()
+          .resideInAPackage("com.kilovista.result.api..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage(
+              "org.springframework.http..", "org.springframework.web..", "jakarta.servlet..");
+
+  @ArchTest
+  static final ArchRule nullAwayCoversEveryProductionPackage =
+      classes()
+          .should(
+              be(
+                  describe(
+                      "in a package annotated with @NullMarked",
+                      type -> type.getPackage().isAnnotatedWith(NullMarked.class))));
 
   @ArchTest static final ArchRule resultInternalsArePrivate = RESULT_INTERNALS_ARE_PRIVATE;
 
@@ -182,6 +229,12 @@ class ArchitectureTest {
     for (var type : types) {
       assertTrue(error.toString().contains(type.getName()), type.getName());
     }
+  }
+
+  @Test
+  void rejectsPackagesOutsideNullAwayChecks() {
+    var fixture = new ClassFileImporter().importClasses(ForbiddenSpringEngineFixture.class);
+    assertThrows(AssertionError.class, () -> nullAwayCoversEveryProductionPackage.check(fixture));
   }
 
   @Test

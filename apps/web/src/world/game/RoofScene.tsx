@@ -47,6 +47,8 @@ function Instances({
 }) {
   const ref = useRef<InstancedMesh>(null);
   const local = useRef<Matrix4[]>([]);
+  const transform = useMemo(() => new Matrix4(), []);
+  const target = useMemo(() => new Matrix4(), []);
   const last = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
     const mesh = ref.current!;
@@ -64,9 +66,11 @@ function Instances({
     if (!turn || turn.current.yaw === last.current) {
       return;
     }
-    const mesh = ref.current!;
-    const transform = new Matrix4().makeRotationY(turn.current.yaw);
-    const target = new Matrix4();
+    const mesh = ref.current;
+    if (!mesh) {
+      return;
+    }
+    transform.makeRotationY(turn.current.yaw);
     lots.forEach(({ x, z }, i) => {
       transform.setPosition(x, 0, z);
       local.current.forEach((part, j) =>
@@ -161,6 +165,12 @@ function frameStreet(
   gl.shadowMap.type = PCFShadowMap;
 }
 
+const dusk = new Color(0xff903a);
+const ground = new Color(0xa6a0ad);
+const blueSky = new Color(0xdce9ff);
+const sunset = new Color(0xffcd86);
+const windowLight = new Color(0xffce58);
+
 function useStreetLight(game: Session) {
   const invalidate = useThree((s) => s.invalidate);
   const capacity = useMemo(
@@ -189,27 +199,39 @@ function useStreetLight(game: Session) {
     const day = 1 - (1 - daylight) ** 3;
     const warm = 1 - MathUtils.smoothstep(daylight, 0.52, 1);
     const lamps = 1 - MathUtils.smoothstep(daylight, 0.08, 0.49);
-    const key = sun.current!;
+    const key = sun.current;
+    const hemisphere = sky.current;
+    if (
+      !key ||
+      !hemisphere ||
+      !glass.current ||
+      !bulbs.current ||
+      !glow.current ||
+      !face.current ||
+      !wire.current
+    ) {
+      return;
+    }
     key.position.set(bearing.x * 300, 58 + daylight ** 3 * 350, bearing.z * 300);
-    key.color.set(0xfff5df).lerp(new Color(0xff903a), warm);
+    key.color.set(0xfff5df).lerp(dusk, warm);
     key.intensity = day * 2.35;
-    sky.current!.groundColor.set(0x776a94).lerp(new Color(0xa6a0ad), day);
-    sky.current!.intensity = 0.86 + day * 1.34 + warm * day * 0.54;
-    sky
-      .current!.color.set(0x8db5ff)
-      .lerp(new Color(0xdce9ff), day)
-      .lerp(new Color(0xffcd86), warm * day);
-    glass.current!.color.set(0x536e91).lerp(new Color(0xffce58), lamps);
-    bulbs.current!.color.setScalar(0.32 + lamps);
-    glow.current!.uniforms.strength!.value = lamps;
-    const panel = face.current!.uniforms;
+    hemisphere.groundColor.set(0x776a94).lerp(ground, day);
+    hemisphere.intensity = 0.86 + day * 1.34 + warm * day * 0.54;
+    hemisphere.color
+      .set(0x8db5ff)
+      .lerp(blueSky, day)
+      .lerp(sunset, warm * day);
+    glass.current.color.set(0x536e91).lerp(windowLight, lamps);
+    bulbs.current.color.setScalar(0.32 + lamps);
+    glow.current.uniforms.strength!.value = lamps;
+    const panel = face.current.uniforms;
     panel.sun!.value.copy(key.position).normalize();
     panel.power!.value = made / capacity;
     panel.day!.value = day;
     const { flow, arrow } = cableFlow(grid, game.data.goals[0]!.limit);
-    wire.current!.uniforms.arrow!.value = arrow;
-    wire.current!.uniforms.flow!.value = flow;
-    wire.current!.uniforms.offset!.value = game.phase === 'play' ? position * 1.8 : 0;
+    wire.current.uniforms.arrow!.value = arrow;
+    wire.current.uniforms.flow!.value = flow;
+    wire.current.uniforms.offset!.value = game.phase === 'play' ? position * 1.8 : 0;
     invalidate();
   }
   useLayoutEffect(() => {

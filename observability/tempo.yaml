@@ -8,6 +8,9 @@ distributor:
       protocols:
         http: {endpoint: "0.0.0.0:4318"}
 query_frontend: {query_end_cutoff: 5s}
+overrides:
+  defaults:
+    compaction: {block_retention: 24h}
 storage:
   trace:
     backend: local

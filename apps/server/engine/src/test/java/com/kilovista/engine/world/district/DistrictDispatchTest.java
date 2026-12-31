@@ -6,6 +6,7 @@ package com.kilovista.engine.world.district;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.kilovista.engine.world.EstateFixture;
+import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldEstate;
 import com.kilovista.engine.world.WorldEstate.Car;
 import com.kilovista.engine.world.WorldEstate.House;
@@ -24,9 +25,9 @@ class DistrictDispatchTest {
   void parkingForecastStopsAtDepartureAndRespectsLateArrival() {
     var scenario = new WorldScenario(2026, 1, 1, WorldScenario.Timers.COORDINATED, 0);
     var steps = WorldRun.simulate(scenario).steps();
-    var arrival = steps.get(50).start();
-    var shortVisit = new Car(arrival, steps.get(51).start(), 3240, 0);
-    var nextVisit = new Car(arrival, steps.get(54).start(), 1620, 1);
+    int arrival = 50;
+    var shortVisit = new Car(arrival, 51, 3240, 0);
+    var nextVisit = new Car(arrival, 54, 1620, 1);
     var base = Collections.nCopies(steps.size(), 500.0);
     var block = new ApartmentBlock(2026, List.of(base), List.of(shortVisit, nextVisit));
     var run = BlockRun.simulate(block, steps.getFirst().start(), scenario);
@@ -37,13 +38,53 @@ class DistrictDispatchTest {
   }
 
   @Test
+  void staggeredParkingMovesALateDrawBackBeforeDeparture() {
+    var car = new Car(38, 41, 1620, 0);
+    var base = Collections.nCopies(WorldTime.STEPS, 500.0);
+    var block = new ApartmentBlock(2026, List.of(base), List.of(car));
+    var scenario = new WorldScenario(2026, 1, 1, WorldScenario.Timers.STAGGERED, 0);
+    var run = BlockRun.simulate(block, Season.AUTUMN.start(), scenario);
+    assertEquals(7200, run.steps().get(40).chargingW(), "Only one feasible night start");
+  }
+
+  @Test
+  void parkingUsesTheQuietestDayRateFallbackBeforeDeparture() {
+    var car = new Car(71, 76, 3240, 0);
+    var base =
+        IntStream.range(0, WorldTime.STEPS)
+            .mapToObj(step -> step == 72 || step == 73 ? 500.0 : 55_000.0)
+            .toList();
+    var block = new ApartmentBlock(2026, List.of(base), List.of(car));
+    var scenario = new WorldScenario(2026, 1, 1, WorldScenario.Timers.COORDINATED, 0);
+    var run = BlockRun.simulate(block, Season.AUTUMN.start(), scenario);
+    assertEquals(
+        List.of(0.0, 7200.0, 7200.0, 0.0, 0.0),
+        run.steps().subList(71, 76).stream().map(BlockStep::chargingW).toList(),
+        "The 06:00 cutoff does not leave enough time to charge");
+  }
+
+  @Test
+  void infeasibleReserveUsesTheFirstConnectedQuarter() {
+    var estate = WorldEstate.generate(2026, 1);
+    var left = new DistrictDispatch(estate, WorldRun.simulate(estate, 1), 20);
+    var right = new DistrictDispatch(estate, WorldRun.simulate(estate, 0));
+    var loads = Collections.nCopies(WorldTime.STEPS, new BlockStep(List.of(0.0), 0, 0, 0));
+    DistrictDispatch.coordinate(left, right, new BlockRun(loads, List.of(), 0));
+    var run = left.finish(WorldEstate.TRANSFORMER_KVA);
+    assertEquals(
+        7200,
+        run.steps().get(WorldTime.NIGHT_STEP).houses().getFirst().power().chargingW(),
+        "Charge immediately if the trip allowance cannot fit");
+  }
+
+  @Test
   void keepsTheWholeVisitBeforeEarlyDeparture() {
     var baseline = WorldEstate.generate(2026, 1);
     var local = WorldRun.simulate(baseline, 1);
     var house = baseline.houses().getFirst();
     var car = house.car().orElseThrow();
     int end = 56;
-    var early = new Car(car.arrival(), local.steps().get(end).start(), car.needWh(), 0);
+    var early = new Car(car.arrivalStep(), end, car.needWh(), 0);
     var estate =
         EstateFixture.singleHouse(
             new House(0, house.feeder(), 0, 0, house.baseW(), house.pvW(), Optional.of(early), 0));

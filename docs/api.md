@@ -6,7 +6,9 @@ SPDX-License-Identifier: CC-BY-4.0
 # Riverside HTTP API
 
 See the [simulation assumptions](simulation.md). GET requests for days, cases, rules,
-plans, weather and finales return an ETag. Send it in `If-None-Match` to revalidate (304).
+plans, weather and finales return a weak ETag. Send it in `If-None-Match` to revalidate (304).
+The server validates inputs first. A matching tag skips simulation even after a
+restart or cache eviction.
 
 Bills, savings and electricity rates use game price units. One unit equals
 1 PLN, 0.25 EUR or 0.25 USD. Rates are per kWh. The browser converts amounts
@@ -162,7 +164,10 @@ curl -fsS 'http://127.0.0.1:8080/api/v1/campaign/finales/half-spread-CA-BB-TS-WA
 curl -fsS 'http://127.0.0.1:8080/api/v1/campaign/finales/half-spread-CA-BB-TS-WA/days/2?seed=1'
 ```
 
-Both reads require the same positive 31-bit seed. Omit the season.
+Both reads require the same positive 31-bit seed. For a preview, use
+`GET /api/v1/campaign/finales/{plan}/forecast` without a seed. Its four peaks
+match the summary's `forecast` for every seed and avoid the 1,000 trial days.
+Omit the season.
 Canonical item order is `CA CB BA BB BS TA TB IA IB TS WA WB`.
 `TS` upgrades the substation and `WA` and `WB` insulate estates A and B. Use
 `rules.finale` for the grant, new prices and spread fee. The client checks credits.
@@ -185,7 +190,7 @@ The weather, finale summary and day endpoints return HTTP 400 with
 without an idempotency key. The server keeps seasonal purchases fixed and searches
 affordable finales without storage, Kafka or a worker. One search runs at a time
 with up to two threads. If the slot stays busy for 200 ms, the server returns
-`503` with `campaign-advice-busy`.
+`503` with `campaign-advice-busy` and `Retry-After: 1`. Invalid games return 400 even when busy.
 Match a saved game’s version to rules, weather and advice before use.
 
 ## Compare a game with the rival
@@ -212,19 +217,34 @@ season or `FINALE`. Both submission and advice require an integer `seed` from
 1 to 2,147,483,647. An invalid seed returns HTTP 400 with
 `{"code":"campaign-rival-invalid","season":"SEED"}`.
 Use a nonblank key up to 128 characters. While retained,
-the same request and key return 202 with the same ID. Changing the game
-under that key returns 409.
+the same request and key return 202 with the same ID and a `Location`
+header pointing to the status URL. Changing the game under that key returns
+409 with `campaign-rival-conflict`. Keys last as long as their runs, including
+at least one hour after completion with the [default settings](local-data.md#run-retention).
+After expiry, submitting the key again starts a new game. When all slots
+are in use, a new key returns 503 with `campaign-rival-busy` and `Retry-After: 10`.
 
 GET the returned status link for the round, committed and total portions
 (`done`, `total`), failure or answer. Each round resets the counters.
 State and stored event parameters include `plansStart`, `plansLeft`, `bestSafe`
 and `bestDays`. `bestDays` is zero in the first round and when the search restarts with all plans.
-GET `/api/v1/campaign/rivals/availability` checks the Kafka group
-`rival-workers` with a one-second wait and ten-second cache.
+GET `/api/v1/campaign/rivals/availability` returns the last background check
+of the `rival-workers` Kafka group. Checks run ten seconds apart with a one-second
+broker timeout. Submission can still queue a run while the worker is offline.
 Answers include both day strings, scores, ordered changes and stage.
 The answer uses the equipment bit order CA, CB, BA, BB, BS, TA, TB, IA, IB,
-TS, WA, WB from low to high. DELETE the status link to cancel. Workers may
-still finish portions already queued for the current round. The server ignores
-late results. See [progress and recovery](server.md#rival-recovery).
+TS, WA, WB from low to high.
+
+POST to `/api/v1/campaign/rivals/{id}/cancel` without a body to cancel an active
+run. Repeating the request or cancelling a finished run returns its current
+state. The status link remains readable. DELETE on the status link remains
+available for older clients. Workers may finish queued portions after
+cancellation. The server ignores those results.
+
+A malformed run UUID or `Last-Event-ID` returns HTTP 400 with
+`campaign-rival-id-invalid` or `campaign-rival-cursor-invalid` respectively.
+An unknown or expired run returns 404 with `campaign-rival-not-found`.
+These errors use a JSON `code` field even on the progress route, before
+the stream opens. See [progress and recovery](server.md#rival-recovery).
 
 The finale result opens the [comparison](screens.md#rival-comparison).

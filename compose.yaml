@@ -5,13 +5,20 @@
 # which builds them from source.
 name: kilovista
 
+x-runtime: &runtime
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+  pids_limit: 384
+
 services:
   database:
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       POSTGRES_DB: kilovista
-      # This known credential only opens a database that other computers cannot reach.
-      POSTGRES_PASSWORD: kilovista-local
+      # Override before initializing a new volume. See docs/local-data.md for rotation.
+      POSTGRES_PASSWORD: ${KILOVISTA_DB_PASSWORD:-kilovista-local}
       POSTGRES_USER: kilovista
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U kilovista -d kilovista"]
@@ -23,18 +30,24 @@ services:
       - database:/var/lib/postgresql
 
   server:
+    <<: *runtime
+    mem_limit: 1g
     image: ghcr.io/kilovista/kilovista/server:latest
     depends_on:
       database:
         condition: service_healthy
     environment:
+      SERVER_ADDRESS: 0.0.0.0
+      JAVA_TOOL_OPTIONS: -Xmx512m
+      KILOVISTA_RIVAL_MAX_ACTIVE: ${KILOVISTA_RIVAL_MAX_ACTIVE:-64}
+      KILOVISTA_RIVAL_MAX_IDLE: ${KILOVISTA_RIVAL_MAX_IDLE:-PT24H}
       KILOVISTA_RETENTION_ENABLED: ${KILOVISTA_RETENTION_ENABLED:-true}
       KILOVISTA_RETENTION_MAX_AGE: ${KILOVISTA_RETENTION_MAX_AGE:-P2D}
       KILOVISTA_RETENTION_MAX_RUNS: ${KILOVISTA_RETENTION_MAX_RUNS:-100}
       KILOVISTA_RETENTION_MIN_AGE: ${KILOVISTA_RETENTION_MIN_AGE:-PT1H}
       KILOVISTA_RETENTION_INTERVAL: ${KILOVISTA_RETENTION_INTERVAL:-PT1H}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: broker:9092
-      SPRING_DATASOURCE_PASSWORD: kilovista-local
+      SPRING_DATASOURCE_PASSWORD: ${KILOVISTA_DB_PASSWORD:-kilovista-local}
       SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/kilovista
       SPRING_DATASOURCE_USERNAME: kilovista
     healthcheck:
@@ -52,7 +65,7 @@ services:
 
   broker:
     profiles: [rival]
-    image: apache/kafka:4.1.1@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40
+    image: apache/kafka:4.2.2@sha256:1213eb3943d551e5ed1fca7a4e109001cee35770b66a02a0c37a8964efe09b69
     environment:
       KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
       KAFKA_NODE_ID: 1
@@ -67,6 +80,8 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
 
   worker:
+    <<: *runtime
+    mem_limit: 768m
     profiles: [rival]
     image: ghcr.io/kilovista/kilovista/worker:latest
     depends_on: [broker]
@@ -75,6 +90,12 @@ services:
       JAVA_TOOL_OPTIONS: -Xmx256m
 
   web:
+    <<: *runtime
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+      - /run:size=1m,mode=1777
+      - /var/cache/nginx:size=32m,mode=1777
+    mem_limit: 192m
     image: ghcr.io/kilovista/kilovista/web:latest
     depends_on:
       server:

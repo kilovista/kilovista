@@ -4,13 +4,15 @@
 import type { CampaignWeather } from '../../api/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { gameEntry } from '../../navigation/game-history';
 import { yearFrame, type Archive, type Launch } from './Years';
 import { loadCampaign, planKey } from '../world-campaign';
 import { answer } from './campaign.test-support';
 import { game } from './finished-year.test-support';
 import { rivalPlan } from './finale-state';
 import { encode } from './year-code';
-import { writeYears, years, type Year } from './year-store';
+import { years, type Year } from './year-store';
+import { writeYears } from './year-store.test-support';
 import { difference, type Source } from './year-replay';
 
 const weather: CampaignWeather = {
@@ -81,8 +83,18 @@ afterEach(() => {
   vi.clearAllMocks();
   history.replaceState(null, '');
 });
+it('keeps archive navigation when watching a day before playing a new game', () => {
+  render(view({ year, weather }));
+  click('Watch such a day');
+  const watched = launch.mock.calls[0]?.[1];
+  history.replaceState({ stage: 'day', watched, archiveDepth: 1 }, '');
+  expect(gameEntry()).toMatchObject({ archiveDepth: 1, watched: { seasons: year.seasons } });
+});
+
 it('leaves the entire archive from the logo', () => {
-  history.replaceState({ listDepth: 3 }, '');
+  for (const listDepth of [1, 2, 3]) {
+    history.pushState({ screen: 'years', listDepth }, '');
+  }
   const go = vi.spyOn(history, 'go').mockImplementation(() => {});
   render(yearFrame(source, game, undefined, open, launch).header);
   fireEvent.click(screen.getByRole('link', { name: /Kilovista/ }));
@@ -107,6 +119,8 @@ it('reads local strips, rejects invalid codes and opens a field', async () => {
   await waitFor(() => expect(open).toHaveBeenCalledWith({ year, weather }));
 });
 it('renames, inspects by keyboard, checks advice and reuses the seed', async () => {
+  const other = { ...year, version: '2', name: 'Other rules' };
+  writeYears([year, other]);
   history.replaceState({ screen: 'archive' }, '');
   const { rerender } = render(view({ year, weather }));
   const title = screen.getByText('Winter overloads Estate B.');
@@ -115,6 +129,7 @@ it('renames, inspects by keyboard, checks advice and reuses the seed', async () 
   fireEvent.click(screen.getByLabelText('Rename'));
   fireEvent.blur(screen.getByLabelText('Year name'), { target: { value: 'Named' } });
   expect(years()[0]?.name).toBe('Named');
+  expect(JSON.parse(localStorage.getItem('kilovista.years')!)).toContainEqual(other);
   const picker = document.querySelector('.future-picker')!;
   fireEvent.keyDown(picker, { key: 'ArrowRight' });
   fireEvent.click(picker, { detail: 0 });

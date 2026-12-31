@@ -3,8 +3,8 @@
 
 package com.kilovista.engine.world.district;
 
-import static com.kilovista.engine.world.district.WorldCampaignTable.BATTERY;
-import static com.kilovista.engine.world.district.WorldCampaignTable.PRICES;
+import static com.kilovista.engine.world.district.CampaignRules.BATTERY;
+import static com.kilovista.engine.world.district.CampaignRules.PRICES;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,9 +15,12 @@ import com.kilovista.engine.WorldCampaign;
 import com.kilovista.engine.WorldCampaign.Day;
 import com.kilovista.engine.WorldCampaign.Plan;
 import com.kilovista.engine.WorldCampaign.Reason;
+import com.kilovista.engine.world.PowerSeries;
 import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldTime;
 import com.kilovista.engine.world.district.CampaignPhysics.Settings;
+import com.kilovista.engine.world.district.CommunityBattery.Load;
+import com.kilovista.engine.world.district.WorldDistrictRun.Site;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,7 +40,7 @@ class GridReasonTest {
 
   private final CampaignPlanner planner = new CampaignPlanner();
 
-  private final CampaignPhysics physics = new CampaignPhysics(WorldCampaignTable.SEED);
+  private final CampaignPhysics physics = new CampaignPhysics(CampaignRules.SEED);
 
   @ParameterizedTest(name = "{0} {1} {2} at {3} from step {4}")
   @CsvSource({
@@ -148,7 +151,7 @@ class GridReasonTest {
     assertEquals(day.worstSite(), reason.site(), "Worst site");
     if (reason.key().startsWith("battery-")) {
       var settings = new Settings(season, mask & CampaignPhysics.BOTH, plan.full(), plan.spread());
-      verifyBattery(day, reason, physics.preview(settings, mask, BATTERY).get(index));
+      verifyBattery(day, reason, physics.preview(settings, mask, BATTERY).get(index), mask);
       return;
     }
     assertEquals(day.worstStep(), reason.step(), "Peak quarter");
@@ -164,7 +167,8 @@ class GridReasonTest {
     }
   }
 
-  private static void verifyBattery(Day day, Reason reason, CampaignPhysics.Preview preview) {
+  private static void verifyBattery(
+      Day day, Reason reason, CampaignPhysics.Preview preview, int mask) {
     int t = day.worstStep();
     boolean export = "battery-full".equals(reason.key());
     double watts = BATTERY.kw() * (export ? 1000.0 : -1000.0);
@@ -172,13 +176,27 @@ class GridReasonTest {
     var flow = preview.dispatch();
     double loading =
         switch (reason.site()) {
-          case "A" -> run.a()[t].relative(watts, preview.ratingA(), CampaignPhysics.REVERSE_LIMIT);
-          case "B" -> run.b()[t].relative(watts, preview.ratingB(), CampaignPhysics.REVERSE_LIMIT);
+          case "A" ->
+              GridReason.atTransformer(
+                  run.a().get(t),
+                  run.solarA().at(t),
+                  watts,
+                  preview.ratingA(),
+                  (mask & CampaignPhysics.INV_A) != 0);
+          case "B" ->
+              GridReason.atTransformer(
+                  run.b().get(t),
+                  run.solarB().at(t),
+                  watts,
+                  preview.ratingB(),
+                  (mask & CampaignPhysics.INV_B) != 0);
           default ->
-              run.sub()[t].relative(
-                  flow.left().delta()[t] + flow.right().delta()[t] + watts,
-                  WorldDistrict.SUBSTATION_KVA,
-                  1);
+              run.sub()
+                  .get(t)
+                  .relative(
+                      flow.left().delta().at(t) + flow.right().delta().at(t) + watts,
+                      WorldDistrict.SUBSTATION_KVA,
+                      1);
         };
     if (LIMIT.equals(reason.key())) {
       assertTrue(loading > 1, "Full power insufficient");
@@ -189,31 +207,58 @@ class GridReasonTest {
     int bound = export ? 100 : 0;
     var charge = Objects.requireNonNull(day.charge().get(reason.site()));
     assertAll(
-        () -> assertTrue(reason.step() > 0 && reason.step() <= t, "Known transition"),
-        () -> assertFalse(charge.get(reason.step() - 1) == bound, "Previous quarter"));
+        () -> assertTrue(reason.step() >= 0 && reason.step() <= t, "Within the observed interval"),
+        () ->
+            assertTrue(
+                reason.step() == 0 || charge.get(reason.step() - 1) != bound,
+                "First observed quarter at the bound"));
     for (int i = reason.step(); i <= t; i++) {
       assertEquals(bound, charge.get(i), "Continuous charge bound");
     }
   }
 
   @Test
+  void explainsAnInitialChargeBoundAndAccountsForSmartInverters() {
+    var export = new Load(-440000, 0);
+    assertAll(
+        () ->
+            assertEquals(
+                new Reason("battery-empty", "A", 0),
+                GridReason.since(Site.A, 1, false, List.of(0, 0)),
+                "Empty from start"),
+        () ->
+            assertEquals(
+                new Reason("battery-full", "B", 0),
+                GridReason.since(Site.B, 0, true, List.of(100)),
+                "Full at first reading"),
+        () ->
+            assertTrue(
+                GridReason.atTransformer(export, 450000, 115000, 400, false) > 1, "Battery alone"),
+        () ->
+            assertEquals(
+                1,
+                GridReason.atTransformer(export, 450000, 115000, 400, true),
+                1e-12,
+                "The inverter can trim the remaining export"));
+  }
+
+  @Test
   void recordsStartOfQuarterAndReservesExactBounds() {
     var battery = new CommunityBattery(10, 10);
     var trace = new ArrayList<Integer>();
-    var plan = new CommunityBattery.Plan(0, 0, 5000, new double[3]);
+    var plan = new CommunityBattery.Plan(0, 0, 5000, new PowerSeries(0, 0, 0));
     var run =
         battery.follow(
             plan,
-            new CommunityBattery.Load[] {
-              new CommunityBattery.Load(8000, 0),
-              new CommunityBattery.Load(-8000, 0),
-              new CommunityBattery.Load(0, 0)
-            },
+            List.of(
+                new CommunityBattery.Load(8000, 0),
+                new CommunityBattery.Load(-8000, 0),
+                new CommunityBattery.Load(0, 0)),
             trace);
     assertAll(
         () -> assertEquals(50, trace.getFirst(), "Initial charge"),
-        () -> assertTrue(run.watts()[0] < 0 && trace.get(1) < trace.getFirst(), "Discharge"),
-        () -> assertTrue(run.watts()[1] > 0 && trace.get(2) > trace.get(1), "Charge"),
+        () -> assertTrue(run.watts().at(0) < 0 && trace.get(1) < trace.getFirst(), "Discharge"),
+        () -> assertTrue(run.watts().at(1) > 0 && trace.get(2) > trace.get(1), "Charge"),
         () -> assertEquals(0, battery.percent(0), "Empty"),
         () -> assertEquals(1, battery.percent(.001), "Almost empty"),
         () -> assertEquals(99, battery.percent(9999.999), "Almost full"),

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { deadline } from '../../api/reads';
 import { useBest } from './use-best';
 import { useState, useCallback, useEffect } from 'react';
 import {
@@ -39,21 +40,31 @@ function isNight(value: Lesson | undefined): value is Night {
   return !!value && 'data' in value;
 }
 
-export function useTutorial() {
+export function useTutorial(visible = true) {
   const { best, record } = useBest('house');
 
   const [lesson, set] = useState<Lesson>();
   function open() {
-    const pending = { phase: 'loading' } as const;
-    set(pending);
-    const settle = (next: Lesson) => set((old) => (old === pending ? next : old));
+    set({ phase: 'loading' });
+  }
+  useEffect(() => {
+    if (!visible || lesson?.phase !== 'loading') {
+      return;
+    }
+    const request = new AbortController();
+    const settle = (next: Lesson) => {
+      if (!request.signal.aborted) {
+        set((old) => (old === lesson ? next : old));
+      }
+    };
     void createKilovistaClient(location.origin)
-      .getCampaignTutorial()
+      .getCampaignTutorial(deadline(request.signal))
       .then(
         (data) => settle({ phase: 'plan', data, index: 0, step: data.arrivalStep }),
         () => settle({ phase: 'retry' }),
       );
-  }
+    return () => request.abort();
+  }, [lesson, visible]);
   useEffect(() => {
     if (lesson?.phase === 'result' && lesson.last) {
       const { limitStar, carStar, billStar } = lesson.last;

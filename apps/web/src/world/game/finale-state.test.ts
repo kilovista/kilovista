@@ -125,6 +125,7 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 it('ignores a late forecast and retries a failed day without losing the selected dot', async () => {
+  const game = finishedYear(0);
   let resolveSlow!: (value: Response) => void;
   const slow = new Promise<Response>((resolve) => {
     resolveSlow = resolve;
@@ -177,6 +178,7 @@ it('ignores a late forecast and retries a failed day without losing the selected
     resolveSlow(Response.json({ ...summary, safe: 900 }));
   });
   expect(ctrl().trial.summary?.safe).toBe(0);
+  expect(read.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   view.rerender(panel());
   fireEvent.click(screen.getByRole('button', { name: 'Play 1,000 days' }));
   view.rerender(panel());
@@ -231,6 +233,35 @@ function mockCanvas() {
     stroke: draw,
   } as unknown as CanvasRenderingContext2D);
 }
+it('announces navigation and previews a held touch without opening the day', () => {
+  mockCanvas();
+  const inspect = vi.fn<(day: number) => void>();
+  const view = render(createElement(DayBoard, { days: '.'.repeat(1000), inspect }));
+  const board = screen.getByRole('button', { name: /Day 1 ·/ });
+  expect(board).toHaveAccessibleDescription(/arrow keys.*Enter/);
+  fireEvent.keyDown(board, { key: 'ArrowRight' });
+  expect(board).toHaveAccessibleName(/Day 5 ·/);
+  fireEvent.click(board, { detail: 0 });
+  expect(inspect).toHaveBeenCalledWith(5);
+  inspect.mockClear();
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+  vi.spyOn(board, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 520, 270));
+  board.setPointerCapture = vi.fn<(id: number) => void>();
+  const touch = { pointerType: 'touch', buttons: 1, clientX: 275, clientY: 35 };
+  fireEvent.pointerDown(board, touch);
+  now.mockReturnValue(600);
+  fireEvent.pointerUp(board, touch);
+  fireEvent.click(board, { detail: 1 });
+  fireEvent.pointerLeave(board, { ...touch, buttons: 0 });
+  expect(board).toHaveAccessibleName(/Winter · Day 2/);
+  expect(view.container.querySelector('.future-hint')).toHaveTextContent(/Day 2/);
+  expect(view.container.querySelector('.future-lens')).toBeNull();
+  expect(inspect).not.toHaveBeenCalled();
+  fireEvent.pointerDown(board, touch);
+  fireEvent.pointerUp(board, touch);
+  expect(inspect).toHaveBeenCalledExactlyOnceWith(2);
+});
+
 it('fills in order, skips and magnifies a drag through winter cells', async () => {
   mockCanvas();
   const summary = {
@@ -403,12 +434,17 @@ it('accepts a click while previews load and drops an older setting preview', asy
   const delayed = new Promise<Response>((resolve) => {
     release = resolve;
   });
-  const response = (value: number) => Response.json({ forecast: readings(0.9, value) });
+  const response = (value: number) => Response.json(readings(0.9, value));
   const read = vi.fn<typeof fetch>(async (url) => {
-    if (new URL(new Request(url).url).pathname.endsWith('/full-sync')) {
+    const { pathname, search } = new URL(new Request(url).url);
+    if (!pathname.endsWith('/forecast')) {
+      return Response.json({ forecast: readings(0.9, 1.04) });
+    }
+    expect(search).toBe('');
+    if (pathname.endsWith('/full-sync/forecast')) {
       return delayed;
     }
-    return response(new URL(new Request(url).url).pathname.endsWith('/full-sync-WA') ? 0.98 : 1.04);
+    return response(pathname.endsWith('/full-sync-WA/forecast') ? 0.98 : 1.04);
   });
   vi.stubGlobal('fetch', read);
   const hook = renderHook(() => useFinale(vi.fn()));
@@ -419,13 +455,23 @@ it('accepts a click while previews load and drops an older setting preview', asy
   await waitFor(() => expect(hook.result.current.active?.trial.summary).toBeDefined());
   view.rerender();
   await waitFor(() => expect(view.result.current.change('full')?.to).toBe('98%'));
+  const stale = read.mock.calls.find(([url]) =>
+    new Request(url).url.endsWith('/full-sync/forecast'),
+  );
+  expect(stale?.[1]?.signal?.aborted).toBe(true);
+  expect(read.mock.calls.filter(([url]) => new Request(url).url.includes('?seed='))).toHaveLength(
+    2,
+  );
   await act(async () => release(response(1.33)));
   expect(view.result.current.change('full')?.to).toBe('98%');
   expect(view.result.current.better?.choice).toBe('full');
 });
 it('shows a setting improvement, a costly preview and missing station upgrades', async () => {
   const answerFor = (url: string) => {
-    const station = url.includes('TS-WA') ? 0.83 : url.endsWith('full-sync-WA') ? 0.94 : 1.04;
+    const station = url.includes('TS-WA') ? 0.83 : url.includes('full-sync-WA') ? 0.94 : 1.04;
+    if (url.endsWith('/forecast')) {
+      return Response.json(readings(0.9, station));
+    }
     return Response.json({
       forecast: readings(0.9, station),
       days: 'N'.repeat(1000),
@@ -541,13 +587,13 @@ it('resumes with the same key, ignores old rounds and cancels on Back', async ()
   const keys: string[] = [];
   const cancelled: string[] = [];
   const transport = vi.fn<typeof fetch>(async (url, init) => {
+    if (init?.method === 'POST' && new Request(url).url.endsWith('/cancel')) {
+      cancelled.push(new Request(url).url);
+      return Response.json({});
+    }
     if (init?.method === 'POST') {
       keys.push(new Headers(init.headers).get('Idempotency-Key')!);
       return Response.json({ id: 'abc' });
-    }
-    if (init?.method === 'DELETE') {
-      cancelled.push(new Request(url).url);
-      return Response.json({});
     }
     if (new Request(url).url.endsWith('/progress')) {
       const stream = new ReadableStream({
@@ -574,7 +620,7 @@ it('resumes with the same key, ignores old rounds and cancels on Back', async ()
   expect(cancelled).toEqual([]);
   history.back();
   await waitFor(() => expect(resumed.result.current.playing).toBe(false));
-  expect(cancelled[0]).toMatch(/rivals\/abc$/);
+  expect(cancelled[0]).toMatch(/rivals\/abc\/cancel$/);
 });
 
 it('resumes after a reset even when the new cursor and round are lower', async () => {
@@ -778,7 +824,13 @@ it('saves an interrupted animation once when Forward reaches its result', async 
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('fetch', () =>
     Promise.resolve(
-      Response.json({ safe: 900, days: '.'.repeat(900) + 'A'.repeat(100), stars: 1, causes: [] }),
+      Response.json({
+        safe: 900,
+        days: '.'.repeat(900) + 'A'.repeat(100),
+        stars: 1,
+        causes: [],
+        forecast: [],
+      }),
     ),
   );
   const hook = renderHook(() => useFinale(vi.fn()));
@@ -868,6 +920,7 @@ it.each([800, 850, 950, 980])('announces the finale and selects the primary at %
 });
 
 it('reports a failed challenge and clears the note on a new challenge and cancel', async () => {
+  const game = finishedYear(0);
   mockCanvas();
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
   const summary = {

@@ -55,13 +55,17 @@ public final class BlockCase {
             car -> {
               int id = car.nightRank();
               // Three neighbours return from the same evening shift at 21:30.
-              int arrival = id < 3 ? 38 : WorldTime.step(car.arrival());
+              int arrival = id < 3 ? 38 : car.arrivalStep();
               return new Visit(id + 1, arrival, departures[id], kwh[id] * 1000 * scale);
             })
         .toList();
   }
 
   public record Step(int index, double flatsW, double heatingW, List<Double> chargersW) {
+    public Step {
+      chargersW = List.copyOf(chargersW);
+    }
+
     public double connectionW() {
       return flatsW + heatingW + chargersW.stream().mapToDouble(Double::doubleValue).sum();
     }
@@ -80,10 +84,15 @@ public final class BlockCase {
 
   public record Result(
       Rule rule, int start, double limitW, List<Step> steps, List<Car> cars, double bill) {
+    public Result {
+      steps = List.copyOf(steps);
+      cars = List.copyOf(cars);
+    }
+
     public Step peak() {
       var peak = steps.getFirst();
       for (var step : steps) {
-        if (step.connectionW() > peak.connectionW() + EPSILON) {
+        if (step.connectionW() > peak.connectionW()) {
           peak = step;
         }
       }

@@ -7,7 +7,7 @@ import { suppressesComplexity } from './pmd-complexity.mjs';
 import { worktreeFiles } from './worktree-files.mjs';
 
 for (const file of worktreeFiles(process.cwd(), true)) {
-  if (file.includes('/src/main/java/') && file.endsWith('.java')) {
+  if (/\/src\/(main|tools)\/java\//.test(file) && file.endsWith('.java')) {
     if (suppressesComplexity(await readFile(file, 'utf8'))) {
       console.error(`${file}: do not suppress complexity rules.`);
       process.exitCode = 1;

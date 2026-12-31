@@ -3,18 +3,14 @@
 
 package com.kilovista.engine.world.district;
 
-import com.kilovista.engine.world.RadialGrid;
 import com.kilovista.engine.world.ValleyPlanner;
 import com.kilovista.engine.world.WorldDay;
 import com.kilovista.engine.world.WorldEstate;
 import com.kilovista.engine.world.WorldRun;
-import com.kilovista.engine.world.WorldRun.HousePower;
-import com.kilovista.engine.world.WorldRun.Step;
 import com.kilovista.engine.world.WorldTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.stream.IntStream;
 
 /** Revisit each locally scheduled estate car once against the other committed district loads. */
 final class DistrictDispatch {
@@ -67,7 +63,7 @@ final class DistrictDispatch {
       b.collect(visits);
     }
     // Stable sort breaks ties by estate then house id, as in the local pass.
-    visits.sort(Comparator.comparing(visit -> visit.car().departure()));
+    visits.sort(Comparator.comparingInt(visit -> visit.car().departureStep()));
     for (var visit : visits) {
       visit.owner().move(visit.id(), visit.car(), valley);
     }
@@ -90,8 +86,8 @@ final class DistrictDispatch {
     if (local.steps().get(WorldTime.DAY_STEP).houses().get(id).power().chargingW() > 0) {
       return;
     }
-    int first = Math.max(WorldTime.NIGHT_STEP, WorldTime.step(car.arrival()));
-    int end = Math.min(WorldTime.DAY_STEP, WorldTime.step(car.departure()));
+    int first = Math.max(WorldTime.NIGHT_STEP, car.arrivalStep());
+    int end = Math.min(WorldTime.DAY_STEP, car.departureStep());
     int old = first;
     while (old < end && charging[old][id] == 0) {
       old++;
@@ -111,7 +107,7 @@ final class DistrictDispatch {
     valley.remove(watts, old);
     // Reserve departure slack for longer trips without adding energy to the forecast.
     int last = latest(car, end - watts.length);
-    int start = valley.place(watts, first, last);
+    int start = valley.place(watts, first, Math.max(first, last));
     for (int i = 0; i < watts.length; i++) {
       charging[start + i][id] = watts[i];
     }
@@ -121,55 +117,7 @@ final class DistrictDispatch {
     return tripLimit > 1 ? Math.min(last, WorldDay.latestStart(car, tripLimit)) : last;
   }
 
-  // On November nights without PV or battery dispatch, moving intact blocks inside
-  // one tariff preserves every house bill, delivered Wh and terminal state of charge.
   WorldRun finish(int kva) {
-    var grid =
-        new RadialGrid(
-            estate.feederCount(),
-            estate.houses().stream().map(WorldEstate.House::feeder).toList(),
-            kva * 1000.0);
-    var steps = new ArrayList<>(local.steps());
-    for (int i = WorldTime.NIGHT_STEP; i < WorldTime.DAY_STEP; i++) {
-      steps.set(i, solve(grid, steps.get(i), charging[i]));
-    }
-    var peak =
-        steps.subList(WorldTime.NIGHT_STEP, steps.size()).stream()
-            .max(
-                Comparator.comparingDouble(Step::transformerRatio)
-                    .thenComparing(Step::start, Comparator.reverseOrder()))
-            .orElseThrow();
-    return new WorldRun(
-        local.scenario(),
-        steps,
-        local.cars(),
-        local.dayRateFallbacks(),
-        local.eveningPeak(),
-        new WorldRun.Peak(peak.start(), peak.transformerRatio()),
-        local.houseCost(),
-        local.estateCost());
-  }
-
-  private static Step solve(RadialGrid grid, Step baseline, double... charging) {
-    var powers = new ArrayList<HousePower>();
-    for (int id = 0; id < charging.length; id++) {
-      var old = baseline.houses().get(id).power();
-      powers.add(
-          new HousePower(old.baseW(), old.pvW(), charging[id], old.battery(), old.heatPumpW()));
-    }
-    var reading =
-        grid.solve(
-            powers.stream().map(HousePower::netW).toList(),
-            powers.stream().map(HousePower::baseW).toList());
-    var houses =
-        IntStream.range(0, powers.size())
-            .mapToObj(i -> new WorldRun.HouseReading(powers.get(i), reading.serviceRatios().get(i)))
-            .toList();
-    return new Step(
-        baseline.start(),
-        reading.transformerRatio(),
-        reading.transformerW(),
-        reading.feederRatios(),
-        houses);
+    return local.rescheduleNight(estate, kva, (id, step) -> charging[step][id]);
   }
 }

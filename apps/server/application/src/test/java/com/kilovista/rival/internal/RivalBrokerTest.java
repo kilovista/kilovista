@@ -3,12 +3,14 @@
 
 package com.kilovista.rival.internal;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -28,36 +30,53 @@ class RivalBrokerTest {
   }
 
   @Test
+  void aDelayedProbeCannotKeepAvailabilityTrueIndefinitely() {
+    var probe = new RivalBroker.Probe(true, 1);
+    long boundary = 1 + Duration.ofSeconds(30).toNanos();
+    assertAll(
+        () -> assertTrue(probe.current(boundary - 1), "Last usable instant"),
+        () -> assertFalse(probe.current(boundary), "A stale probe hides the rival"),
+        () -> assertFalse(new RivalBroker.Probe(false, 1).current(1), "Recent offline probe"));
+  }
+
+  @Test
   void reportsStoppedBrokerQuickly() throws IOException {
     int port;
     try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
       port = socket.getLocalPort();
     }
-    assertFalse(at(port).available(), "Stopped broker");
+    try (var broker = at(port)) {
+      broker.refresh();
+      assertFalse(broker.available(), "Stopped broker");
+    }
   }
 
   @Test
   void reportsSilentBrokerQuickly() throws IOException {
-    try (var socket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
-      assertFalse(at(socket.getLocalPort()).available(), "Silent broker");
+    try (var socket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        var broker = at(socket.getLocalPort())) {
+      broker.refresh();
+      assertFalse(broker.available(), "Silent broker");
     }
   }
 
   @Test
   void logsSilentBroker(CapturedOutput output) throws IOException {
-    try (var socket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
-      at(socket.getLocalPort()).available();
+    try (var socket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        var broker = at(socket.getLocalPort())) {
+      broker.refresh();
     }
     assertTrue(output.getOut().contains("Rival broker does not answer"), "Logged silence");
   }
 
   @Test
-  void admitsWorkWhileAnotherRequestWaitsForTheBroker() throws IOException {
-    try (var socket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
-      var broker = at(socket.getLocalPort());
-      var waiting = CompletableFuture.supplyAsync(broker::available);
+  void readsAvailabilityWhileTheProbeWaitsForTheBroker() throws IOException {
+    try (var socket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        var broker = at(socket.getLocalPort())) {
+      var waiting = CompletableFuture.runAsync(broker::refresh);
       socket.accept().close();
-      assertTrue(broker.resolved() && !waiting.isDone(), "Admission did not wait");
+      assertTrue(!broker.available() && !waiting.isDone(), "Availability did not wait");
+      waiting.join();
     }
   }
 }

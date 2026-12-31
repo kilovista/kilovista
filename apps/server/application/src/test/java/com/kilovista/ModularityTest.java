@@ -28,7 +28,7 @@ class ModularityTest {
     for (var module : Set.of("result", "rival")) {
       var foreign =
           "result".equals(module)
-              ? "rival_run|rival_work|rival_result|event_publication"
+              ? "rival_run|rival_work|rival_result|rival_slot|event_publication"
               : "run_record|run_progress_event|"
                   + "(?:into|update|delete\\s+from|truncate(?:\\s+table)?)\\s+run_state";
       var tables = Pattern.compile("(?i)\\b(" + foreign + ")\\b");
@@ -44,7 +44,7 @@ class ModularityTest {
   void verifiesApplicationModules() {
     ApplicationModules modules = ApplicationModules.of(KilovistaApplication.class);
     assertEquals(
-        Set.of("result", "engine", "rival"),
+        Set.of("result", "engine", "rival", "simulation"),
         modules.stream()
             .map(module -> module.getIdentifier().toString())
             .collect(Collectors.toSet()),

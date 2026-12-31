@@ -30,6 +30,7 @@ jobs:
 
   images:
     needs: [ci, notes]
+    environment: release
     # A manual run from a branch skips the notes and only publishes images under its name.
     if: ${{ !cancelled() && needs.ci.result == 'success' && needs.notes.result != 'failure' }}
     runs-on: ubuntu-latest
@@ -95,8 +96,50 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: read
+      attestations: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pin images attested by this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          digests=()
+          for component in server worker web; do
+            image="$REGISTRY/${GITHUB_REPOSITORY,,}/$component"
+            digest=$(docker buildx imagetools inspect "$image:${GITHUB_REF_NAME#v}" \
+              --format '{{.Manifest.Digest}}')
+            gh attestation verify "oci://$image@$digest" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+              --source-digest "$GITHUB_SHA" --source-ref "$GITHUB_REF"
+            digests+=("$digest")
+          done
+          node tools/release/manifest.mjs "$GITHUB_REPOSITORY" "${digests[@]}" \
+            > "$RUNNER_TEMP/compose.yaml"
+          docker compose -f "$RUNNER_TEMP/compose.yaml" --profile rival config --quiet
+      - name: Start the exact release and check the API and worker
+        run: |
+          docker compose -p release-test -f "$RUNNER_TEMP/compose.yaml" --profile rival \
+            up --wait --wait-timeout 180
+          node tools/release/check-stack.mjs
+      - name: Stop the disposable release
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/compose.yaml" ]; then
+            docker compose -p release-test -f "$RUNNER_TEMP/compose.yaml" --profile rival \
+              down --volumes
+          fi
+      - name: Attest the tested manifest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/compose.yaml
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -107,4 +150,4 @@ jobs:
             *) prerelease= ;;
           esac
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes-file "$RUNNER_TEMP/notes.md" $prerelease
+            --notes-file "$RUNNER_TEMP/notes.md" $prerelease "$RUNNER_TEMP/compose.yaml"

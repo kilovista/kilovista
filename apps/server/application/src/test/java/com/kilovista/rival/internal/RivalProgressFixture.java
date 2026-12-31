@@ -7,25 +7,24 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.kilovista.result.api.JobResults;
+import com.kilovista.result.api.JobProgress;
+import com.kilovista.result.api.RunStatus;
 import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.server.ResponseStatusException;
 
 public final class RivalProgressFixture {
   private RivalProgressFixture() {}
 
-  public static MockMvc create(JobResults results, Function<UUID, @Nullable String> status) {
+  public static MockMvc create(JobProgress results, Function<UUID, @Nullable RunStatus> status) {
     RivalCoordinator coordinator = mock(RivalCoordinator.class);
     when(coordinator.get(any()))
         .thenAnswer(
             call -> {
               if (status.apply(call.getArgument(0)) == null) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+                throw new RivalCoordinator.Missing();
               }
               return mock(RivalRepository.State.class);
             });

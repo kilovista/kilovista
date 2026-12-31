@@ -7,9 +7,30 @@ import java.util.Random;
 
 /** Absolute sunlight fraction and deviations from forecast. Zero arrival seed means on time. */
 public record WorldDay(
-    double offsetK, double sun, long arrivalSeed, double tripFactor, double lateShare) {
+    Temperature temperature, double sun, long arrivalSeed, double tripFactor, double lateShare) {
+  public record Temperature(double offsetK, boolean eveningOnly) {
+    private static final int FRONT_START = 20;
+
+    double at(int step) {
+      return eveningOnly && (step < FRONT_START || step >= WorldTime.NIGHT_STEP) ? 0 : offsetK;
+    }
+  }
+
+  public static WorldDay eveningFront(double offsetK, double sun, long arrivalSeed) {
+    return new WorldDay(
+        new Temperature(offsetK, true), sun, arrivalSeed, 1, delaysFor(arrivalSeed));
+  }
+
+  private static double delaysFor(long seed) {
+    return seed == 0 ? 0 : 1.0 / 3;
+  }
+
+  public double offsetK() {
+    return temperature.offsetK();
+  }
+
   public WorldDay(double offsetK, double sun, long arrivalSeed, double tripFactor) {
-    this(offsetK, sun, arrivalSeed, tripFactor, arrivalSeed == 0 ? 0 : 1.0 / 3);
+    this(new Temperature(offsetK, false), sun, arrivalSeed, tripFactor, delaysFor(arrivalSeed));
   }
 
   public WorldDay(double offsetK, double sun, long arrivalSeed) {
@@ -17,17 +38,17 @@ public record WorldDay(
   }
 
   public WorldEstate.Car visit(WorldEstate.Car car, int delay) {
-    int latest = 44 - WorldTime.step(car.arrival());
+    int latest = Math.min(44, car.departureStep());
+    int actual =
+        Math.clamp(
+            car.arrivalStep() + delay, car.arrivalStep(), Math.max(car.arrivalStep(), latest));
     return new WorldEstate.Car(
-        car.arrival().plusSeconds((long) Math.min(latest, delay) * WorldTime.STEP_SECONDS),
-        car.departure(),
-        car.needWh() * tripFactor,
-        car.nightRank());
+        actual, car.departureStep(), car.needWh() * tripFactor, car.nightRank());
   }
 
   public static int latestStart(WorldEstate.Car car, double limit) {
     double perStep = WorldPower.CHARGER_W * WorldPower.CHARGER_EFFICIENCY * WorldTime.STEP_HOURS;
-    return WorldTime.step(car.departure()) - (int) Math.ceil(car.needWh() * limit / perStep);
+    return car.departureStep() - (int) Math.ceil(car.needWh() * limit / perStep);
   }
 
   public int[] delays(long stream, int count) {

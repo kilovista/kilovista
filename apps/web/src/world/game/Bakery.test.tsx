@@ -226,6 +226,32 @@ function expectedTag(pl: boolean, wh: number, overload: boolean, route: boolean,
   return overload ? energy + ' / 207 kWh' : route ? value : full;
 }
 
+it('shows finite meter widths for an idle bakery and fleet', async () => {
+  const idle = Array<number>(96).fill(0);
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      ...data,
+      facts: { bakeryW: idle, ovenW: idle },
+      choices: choices.map((choice) => ({
+        ...choice,
+        series: { ...choice.series, vansW: idle },
+      })),
+    }),
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  const { container } = render(
+    <Case
+      next={{ title: 'Next', icon: 'chevronRight', open: () => {} }}
+      item={cases[3]}
+      record={() => {}}
+      leave={() => {}}
+    />,
+  );
+  await screen.findByText('0 / 50 kW');
+  const widths = [...container.querySelectorAll<HTMLElement>('.bakery-scale div')];
+  expect(widths.map((bar) => bar.style.width)).toEqual(['0%', '0%']);
+});
+
 it('only explains a route loss when the vans were still charging at 03:00', () => {
   const routes = choices.filter((_, i) => rows[i]![3] === 'V');
   expect(routes).toHaveLength(18);

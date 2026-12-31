@@ -13,97 +13,109 @@ import com.kilovista.engine.world.WorldRun.CarResult;
 import com.kilovista.engine.world.WorldScenario;
 import com.kilovista.engine.world.WorldTime;
 import com.kilovista.engine.world.district.WorldDistrictRun.BlockStep;
-import java.time.Duration;
+import com.kilovista.engine.world.district.WorldDistrictRun.Floors;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
+import java.util.function.Function;
 import java.util.function.IntToDoubleFunction;
 import java.util.stream.IntStream;
 
 record BlockRun(List<BlockStep> steps, List<CarResult> cars, double cost) {
-  private static final int SECONDS = 900;
+  private static final int SECONDS = WorldTime.STEP_MINUTES * 60;
 
   private static final double HOURS = SECONDS / 3600.0;
 
+  BlockRun {
+    steps = List.copyOf(steps);
+    cars = List.copyOf(cars);
+  }
+
   static BlockRun simulate(ApartmentBlock block, Instant start, WorldScenario scenario) {
     var ghi = ClearSky.clearSkyGhi(start, SECONDS, block.floorGroupsW().getFirst().size());
-    return run(block, start, scenario, i -> ghi.get(i), i -> 10, new WorldDay(0, 1, 0), 1);
+    var plan = plan(block, scenario, ghi::get, i -> 10, 1);
+    return plan.run(new WorldDay(0, 1, 0), ghi::get, i -> 10);
   }
 
-  static BlockRun seasonal(
-      ApartmentBlock block,
-      Instant start,
-      WorldScenario scenario,
-      Season season,
-      WorldDay day,
-      double limit) {
-    var forecast =
-        run(
-            block,
-            start,
-            scenario,
-            i -> season.ghi(i) * season.forecast().sun(),
-            season::outdoorC,
-            day,
-            limit);
-    var actual = new ArrayList<BlockStep>();
-    for (int i = 0; i < forecast.steps().size(); i++) {
-      var planned = forecast.steps().get(i);
-      actual.add(
-          new BlockStep(
-              planned.floorGroupsW(),
-              ApartmentBlock.heatPumpW(season.outdoorC(i, day)),
-              ApartmentBlock.PV_WP * 0.85 * season.ghi(i) * day.sun() / 1000,
-              planned.chargingW()));
+  static Function<WorldDay, BlockRun> seasonal(
+      ApartmentBlock block, WorldScenario scenario, Season season, double limit) {
+    double sun = season.forecast().sun();
+    var plan = plan(block, scenario, i -> season.ghi(i) * sun, season::outdoorC, limit);
+    return day -> plan.run(day, season::ghi, i -> season.outdoorC(i, day));
+  }
+
+  // Every trial reuses the same floor demand and timer choices. Actual weather and delays
+  // affect delivery, never the day-ahead forecast used to place the bookings.
+  private record Plan(long seed, List<Floors> floors, List<Booking> bookings) {
+    BlockRun run(WorldDay day, IntToDoubleFunction ghi, IntToDoubleFunction outdoor) {
+      var delays = day.delays(seed, bookings.size());
+      var charging = new double[floors.size()];
+      var cars = new CarResult[bookings.size()];
+      for (var booking : bookings) {
+        int rank = booking.car().nightRank();
+        cars[rank] = booking.deliver(charging, day.visit(booking.car(), delays[rank]));
+      }
+      var steps = new ArrayList<BlockStep>(floors.size());
+      double cost = 0;
+      for (int i = 0; i < floors.size(); i++) {
+        double pv = ApartmentBlock.PV_WP * 0.85 * ghi.applyAsDouble(i) * day.sun() / 1000;
+        var step =
+            new BlockStep(
+                floors.get(i), ApartmentBlock.heatPumpW(outdoor.applyAsDouble(i)), pv, charging[i]);
+        steps.add(step);
+        cost += Math.max(0, step.connectionW()) * HOURS / 1000 * WorldTime.ratePerKwh(i);
+      }
+      return new BlockRun(steps, List.of(cars), cost);
     }
-    return bill(actual, forecast.cars());
   }
 
-  private static BlockRun run(
+  private record Booking(Car car, int planned, boolean night) {
+    CarResult deliver(double[] charging, Car actual) {
+      int first = Math.max(planned, actual.arrivalStep());
+      var watts = profile(actual);
+      int count = Math.clamp(car.departureStep() - first, 0, watts.length);
+      for (int i = 0; i < count; i++) {
+        charging[first + i] += watts[i];
+      }
+      double delivered =
+          Math.min(
+              actual.needWh(),
+              count * HOURS * WorldPower.CHARGER_W * WorldPower.CHARGER_EFFICIENCY);
+      return new CarResult(
+          car.nightRank(),
+          night,
+          delivered,
+          (actual.needWh() - delivered) / 1000,
+          count < watts.length);
+    }
+  }
+
+  private static Plan plan(
       ApartmentBlock block,
-      Instant start,
       WorldScenario scenario,
       IntToDoubleFunction ghi,
       IntToDoubleFunction outdoor,
-      WorldDay day,
       double limit) {
-    var steps = new ArrayList<BlockStep>();
+    var floors = new ArrayList<Floors>();
     var valley = new ValleyPlanner();
     for (int i = 0; i < block.floorGroupsW().getFirst().size(); i++) {
       int step = i;
-      var groups = block.floorGroupsW().stream().map(group -> group.get(step)).toList();
-      double pv = ApartmentBlock.PV_WP * 0.85 * ghi.applyAsDouble(i) / 1000;
-      var load = new BlockStep(groups, ApartmentBlock.heatPumpW(outdoor.applyAsDouble(i)), pv, 0);
-      steps.add(load);
-      if (i >= WorldTime.NIGHT_STEP && i < WorldTime.DAY_STEP) {
+      var groups = new Floors(block.floorGroupsW().stream().map(group -> group.get(step)).toList());
+      floors.add(groups);
+      if (i >= WorldTime.NIGHT_STEP) {
+        double pv = ApartmentBlock.PV_WP * 0.85 * ghi.applyAsDouble(i) / 1000;
+        var load = new BlockStep(groups, ApartmentBlock.heatPumpW(outdoor.applyAsDouble(i)), pv, 0);
         valley.addForecast(i, load.connectionW(), load.baseW());
       }
     }
-    var cars = schedule(block, start, scenario, steps, valley, day, limit);
-    return bill(steps, cars);
+    return new Plan(block.seed(), List.copyOf(floors), schedule(block, scenario, valley, limit));
   }
 
-  private static BlockRun bill(List<BlockStep> steps, List<CarResult> cars) {
-    double cost = 0;
-    for (int i = 0; i < steps.size(); i++) {
-      double rate = WorldTime.ratePerKwh(i);
-      cost += Math.max(0, steps.get(i).connectionW()) * HOURS / 1000 * rate;
-    }
-    return new BlockRun(List.copyOf(steps), cars, cost);
-  }
-
-  private static List<CarResult> schedule(
-      ApartmentBlock block,
-      Instant start,
-      WorldScenario scenario,
-      List<BlockStep> steps,
-      ValleyPlanner valley,
-      WorldDay day,
-      double limit) {
-    var delays = day.delays(block.seed(), block.cars().size());
+  private static List<Booking> schedule(
+      ApartmentBlock block, WorldScenario scenario, ValleyPlanner valley, double limit) {
     var random = new Random(block.seed());
     int nightCount = (int) Math.round(block.cars().size() * scenario.nightShare());
     // Include arrivals spilling past 22:00 in the forecast before placing night visits.
@@ -112,52 +124,19 @@ record BlockRun(List<BlockStep> steps, List<CarResult> cars, double cost) {
         block.cars().stream()
             .sorted(
                 Comparator.comparing((Car car) -> car.nightRank() < nightCount)
-                    .thenComparing(Car::departure)
+                    .thenComparingInt(Car::departureStep)
                     .thenComparingInt(Car::nightRank))
             .toList();
-    var results = new ArrayList<CarResult>();
+    var bookings = new ArrayList<Booking>();
     for (var car : visits) {
       int offset = offsets[car.nightRank()];
       boolean night = car.nightRank() < nightCount;
-      var actual = day.visit(car, delays[car.nightRank()]);
-      int departure = quarter(start, car.departure());
       int planned =
           plannedStart(
-              scenario,
-              valley,
-              car,
-              quarter(start, car.arrival()),
-              departure,
-              night,
-              offset,
-              limit);
-      int first = Math.max(planned, quarter(start, actual.arrival()));
-      var watts = profile(actual);
-      int count = Math.clamp(departure - first, 0, watts.length);
-      for (int i = 0; i < count; i++) {
-        var old = steps.get(first + i);
-        steps.set(
-            first + i,
-            new BlockStep(
-                old.floorGroupsW(), old.heatPumpW(), old.pvW(), old.chargingW() + watts[i]));
-      }
-      double delivered =
-          Math.min(
-              actual.needWh(),
-              count * HOURS * WorldPower.CHARGER_W * WorldPower.CHARGER_EFFICIENCY);
-      results.add(
-          new CarResult(
-              car.nightRank(),
-              night,
-              delivered,
-              (actual.needWh() - delivered) / 1000,
-              count < watts.length));
+              scenario, valley, car, car.arrivalStep(), car.departureStep(), night, offset, limit);
+      bookings.add(new Booking(car, planned, night));
     }
-    return results.stream().sorted(Comparator.comparingInt(CarResult::houseId)).toList();
-  }
-
-  private static int quarter(Instant start, Instant time) {
-    return Math.toIntExact(Duration.between(start, time).toSeconds() / SECONDS);
+    return List.copyOf(bookings);
   }
 
   private static int plannedStart(
@@ -181,7 +160,7 @@ record BlockRun(List<BlockStep> steps, List<CarResult> cars, double cost) {
     int earliest = Math.max(first, WorldTime.NIGHT_STEP);
     return switch (scenario.timers()) {
       case SYNCHRONISED -> earliest;
-      case STAGGERED -> Math.max(earliest, WorldTime.NIGHT_STEP + offset);
+      case STAGGERED -> car.staggeredStart(offset);
       case COORDINATED ->
           place(
               valley,
@@ -194,7 +173,8 @@ record BlockRun(List<BlockStep> steps, List<CarResult> cars, double cost) {
 
   private static int place(
       ValleyPlanner valley, double[] watts, int first, int departure, int latest) {
-    int last = Math.min(latest, Math.min(departure, WorldTime.DAY_STEP) - watts.length);
+    int nightEnd = Math.min(departure, WorldTime.DAY_STEP) - watts.length;
+    int last = Math.min(latest, nightEnd < first ? departure - watts.length : nightEnd);
     int count = Math.clamp(departure - first, 0, watts.length);
     var block = count == watts.length ? watts : Arrays.copyOf(watts, count);
     return valley.place(block, first, Math.max(first, last));

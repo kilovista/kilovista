@@ -5,7 +5,6 @@ import {
   BoxGeometry,
   BufferGeometry,
   Float32BufferAttribute,
-  ShaderMaterial,
   TubeGeometry,
   CubicBezierCurve3,
   Vector3,
@@ -14,7 +13,7 @@ import {
   PlaneGeometry,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeAndDispose } from '../scene-geometry';
 
 type Point = [number, number, number];
 export function patch(cols: number, rows: number, point: (u: number, v: number) => Point) {
@@ -81,7 +80,7 @@ function shell(far: boolean) {
     return [t * (7.25 - f * 1.68), 10 + 3.75 * f, 8.84 - 6.38 * f - 0.39 * t * t];
   });
   const sides = [-1, 1];
-  const windows = mergeGeometries(
+  const windows = mergeAndDispose(
     sides.map((s) =>
       patch(far ? 3 : 10, far ? 2 : 6, (u, v) => [
         s * (8.28 - v * 1.6),
@@ -89,83 +88,80 @@ function shell(far: boolean) {
         -7.2 + v * 1.6 + u * (13.9 - 7.5 * v),
       ]),
     ),
-  )!;
+  );
   function box(x: number, y: number, z: number, w: number, h: number, d: number, r: number) {
     if (far) {
       return new BoxGeometry(w, h, d).translate(x, y, z);
     }
     return new RoundedBoxGeometry(w, h, d, 2, r).translate(x, y, z);
   }
-  const tires = mergeGeometries(
-    sides.flatMap((s) => [
-      box(7.85 * s, 3.35, 12.4, 2.6, 5.1, 5, 0.85),
-      box(7.85 * s, 3.35, -8, 2.6, 5.1, 5, 0.85),
-    ]),
-  )!;
-  const mirrors = mergeGeometries(
+  const tires = carTires(far);
+  const mirrors = mergeAndDispose(
     sides.map((s) => box(9.55 * s, 10.25, 5.4, 2.5, 1.55, 1.6, 0.72)),
-  )!;
-  const lamps = mergeGeometries(
+  );
+  const lamps = mergeAndDispose(
     sides.map((s) =>
       patch(far ? 4 : 16, far ? 2 : 6, (u, v) => {
         const t = u + 0.07 * (1 - 2 * u) * Math.pow(2 * v - 1, 6);
         return [s * (4.12 + 3.6 * t), 7.31 + 1.42 * v + 0.65 * t, 16.59 - 0.89 * t ** 3 - 0.67 * v];
       }),
     ),
-  )!;
+  );
   const intake = box(0, 4.24, 16.46, 10, 0.94, 0.5, 0.25);
   const lip = intake.getAttribute('position');
   for (let i = 0; i < lip.count; i++) {
     lip.setX(i, lip.getX(i) * (1 - (lip.getY(i) - 4.24) * 0.16));
   }
-  const grille = mergeGeometries([box(0, 7.41, 16.54, 8.7, 0.67, 0.24, 0.12), intake])!;
+  const grille = mergeAndDispose([box(0, 7.41, 16.54, 8.7, 0.67, 0.24, 0.12), intake]);
   return { body, mirrors, glass, windows, tires, lamps, grille };
 }
-const lead = new TubeGeometry(
-  new CubicBezierCurve3(
-    new Vector3(8, 7, 5),
-    new Vector3(10, 2.4, 6),
-    new Vector3(15, 2.8, 6),
-    new Vector3(15, 7, 2),
-  ),
-  20,
-  0.41,
-  8,
-  false,
-);
-export const wallLead = new TubeGeometry(
-  new CubicBezierCurve3(
-    new Vector3(-8, 7, 5),
-    new Vector3(-12, 1, 7),
-    new Vector3(-14, 4, 0),
-    new Vector3(-16, 14, -4),
-  ),
-  20,
-  0.41,
-  8,
-  false,
-);
-const post = new RoundedBoxGeometry(4.2, 12.6, 4, 2, 0.65).translate(16.9, 7.9, 0);
-const screen = new RoundedBoxGeometry(2, 2.3, 0.25, 2, 0.12).translate(16.9, 11.3, 2);
-const glow = mergeGeometries([
-  new PlaneGeometry(7, 7).translate(16.9, 11.7, 2.5),
-  ...[-1, 1].map((s) => new PlaneGeometry(9, 7).translate(6 * s, 9, 18)),
-])!;
-const shadow = new PlaneGeometry(33, 44).rotateX(-Math.PI / 2).translate(0, 1.1, 7);
-export const hatchback = {
-  ...shell(false),
-  lead,
-  post,
-  screen,
-  glow,
-  shadow,
-};
-export const farWallLead = new TubeGeometry(wallLead.parameters.path, 6, 0.41, 4, false);
-export const distantCar = {
-  ...hatchback,
-  ...shell(true),
-  lead: new TubeGeometry(lead.parameters.path, 6, 0.41, 4, false),
-};
+export function carTires(far = false) {
+  function tire(x: number, z: number) {
+    const shape = far ? new BoxGeometry(2.6, 5.1, 5) : new RoundedBoxGeometry(2.6, 5.1, 5, 2, 0.85);
+    return shape.translate(x, 3.35, z);
+  }
+  return mergeAndDispose([-7.85, 7.85].flatMap((x) => [tire(x, 12.4), tire(x, -8)]));
+}
+
+export function charger(far = false, wall = false) {
+  const lead = new TubeGeometry(
+    wall
+      ? new CubicBezierCurve3(
+          new Vector3(-8, 7, 5),
+          new Vector3(-12, 1, 7),
+          new Vector3(-14, 4, 0),
+          new Vector3(-16, 14, -4),
+        )
+      : new CubicBezierCurve3(
+          new Vector3(8, 7, 5),
+          new Vector3(10, 2.4, 6),
+          new Vector3(15, 2.8, 6),
+          new Vector3(15, 7, 2),
+        ),
+    far ? 6 : 20,
+    0.41,
+    far ? 4 : 8,
+    false,
+  );
+  const post = new RoundedBoxGeometry(4.2, 12.6, 4, 2, 0.65).translate(16.9, 7.9, 0);
+  const screen = new RoundedBoxGeometry(2, 2.3, 0.25, 2, 0.12).translate(16.9, 11.3, 2);
+  return { lead, post, screen };
+}
+
+export function hatchback(far = false, wall = false) {
+  const glow = mergeAndDispose([
+    new PlaneGeometry(7, 7).translate(16.9, 11.7, 2.5),
+    ...[-1, 1].map((s) => new PlaneGeometry(9, 7).translate(6 * s, 9, 18)),
+  ]);
+  const shadow = new PlaneGeometry(33, 44).rotateX(-Math.PI / 2).translate(0, 1.1, 7);
+  return {
+    ...shell(far),
+    ...charger(far, wall),
+    glow,
+    shadow,
+  };
+}
+
 const shades = {
   body: 'paint',
   mirrors: 'paint',
@@ -180,11 +176,11 @@ const shades = {
   glow: 'vec3(0.,.83,1.)',
   shadow: 'vec3(.001,.002,.009)',
 };
-export function finish(key: keyof typeof hatchback, warm: number) {
+export function finish(key: keyof typeof shades, warm: number) {
   const soft = key === 'glow' || key === 'shadow';
   const opacity =
     key === 'glow' ? 'fade*0.44' : key === 'shadow' ? 'smoothstep(0.,.87,fade)*.91' : '1.';
-  return new ShaderMaterial({
+  return {
     side: DoubleSide,
     transparent: soft,
     depthWrite: !soft,
@@ -219,5 +215,5 @@ export function finish(key: keyof typeof hatchback, warm: number) {
         gl_FragColor=vec4(${shades[key]},${opacity});
         #include <colorspace_fragment>
       }`,
-  });
+  } as const;
 }

@@ -13,6 +13,7 @@ import com.kilovista.engine.world.WorldScenario.Timers;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -82,19 +83,12 @@ public record WorldDistrictRun(
     var left = district.estateA().seasonal(season, weather, candidate);
     var right = district.estateB().seasonal(season, weather, other);
     var block = ApartmentBlock.seasonal(district.block().seed(), candidate.carShare(season));
-    var a = local(left, scenario, timerA);
-    var b = DistrictGrid.resizeB(local(right, scenario, timerB));
-    var start = a.steps().getFirst().start();
-    var forecast =
-        plan(
-            left,
-            right,
-            a,
-            b,
-            BlockRun.seasonal(block, start, scenario, season, weather, limit),
-            scenario,
-            limit);
-    return new Regional(scenario, season, candidate, other, district, left, right, block, forecast);
+    var a = local(left, scenario, timerA, season);
+    var b = DistrictGrid.resizeB(local(right, scenario, timerB, season));
+    var parking = BlockRun.seasonal(block, scenario, season, limit);
+    var forecast = plan(left, right, a, b, parking.apply(weather), scenario, limit);
+    return new Regional(
+        scenario, season, candidate, other, district, left, right, parking, forecast);
   }
 
   record Regional(
@@ -105,17 +99,11 @@ public record WorldDistrictRun(
       WorldDistrict district,
       WorldEstate left,
       WorldEstate right,
-      ApartmentBlock block,
+      Function<WorldDay, BlockRun> parkingPlan,
       WorldDistrictRun forecast)
       implements Function<WorldDay, WorldDistrictRun> {
     BlockRun parking(WorldDay day) {
-      return BlockRun.seasonal(
-          block,
-          forecast.estateA().steps().getFirst().start(),
-          scenario,
-          season,
-          day,
-          candidate.tripLimit(season));
+      return parkingPlan.apply(day);
     }
 
     @Override
@@ -167,10 +155,11 @@ public record WorldDistrictRun(
   }
 
   private static WorldRun local(WorldEstate estate, WorldScenario scenario) {
-    return local(estate, scenario, scenario.timers());
+    return local(estate, scenario, scenario.timers(), Season.AUTUMN);
   }
 
-  private static WorldRun local(WorldEstate estate, WorldScenario scenario, Timers timers) {
+  private static WorldRun local(
+      WorldEstate estate, WorldScenario scenario, Timers timers, Season season) {
     return WorldRun.simulate(
         estate,
         new WorldScenario(
@@ -178,7 +167,8 @@ public record WorldDistrictRun(
             estate.houses().size(),
             scenario.nightShare(),
             timers,
-            scenario.batteryShare()));
+            scenario.batteryShare()),
+        season);
   }
 
   public enum Site {
@@ -250,14 +240,42 @@ public record WorldDistrictRun(
       WorldRun.Step estateB,
       BlockStep block) {}
 
-  public record BlockStep(
-      List<Double> floorGroupsW, double heatPumpW, double pvW, double chargingW) {
+  /** One interval's fixed apartment loads, shared by every draw of the same forecast. */
+  public static final class Floors {
+    private final List<Double> watts;
+    private final double total;
+
+    Floors(List<Double> groups) {
+      watts = List.copyOf(groups);
+      total = watts.stream().mapToDouble(Double::doubleValue).sum();
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      return other instanceof Floors floors && watts.equals(floors.watts);
+    }
+
+    @Override
+    public int hashCode() {
+      return watts.hashCode();
+    }
+  }
+
+  public record BlockStep(Floors floors, double heatPumpW, double pvW, double chargingW) {
     public BlockStep {
-      floorGroupsW = List.copyOf(floorGroupsW);
+      Objects.requireNonNull(floors);
+    }
+
+    public BlockStep(List<Double> floorGroupsW, double heatPumpW, double pvW, double chargingW) {
+      this(new Floors(floorGroupsW), heatPumpW, pvW, chargingW);
+    }
+
+    public List<Double> floorGroupsW() {
+      return floors.watts;
     }
 
     public double baseW() {
-      return floorGroupsW.stream().mapToDouble(Double::doubleValue).sum();
+      return floors.total;
     }
 
     public double connectionW() {

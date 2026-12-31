@@ -3,6 +3,25 @@
 
 import { getPreferences } from '../i18n/preferences';
 
+const periods = new Map<string, { am: string; pm: string }>();
+function dayPeriod(hour: number) {
+  const language =
+    typeof document !== 'undefined' && document.documentElement.lang === 'pl' ? 'pl' : 'en';
+  let names = periods.get(language);
+  if (!names) {
+    const format = new Intl.DateTimeFormat(language, {
+      hour: 'numeric',
+      hourCycle: 'h12',
+      timeZone: 'UTC',
+    });
+    const period = (h: number) =>
+      format.formatToParts(new Date(h * 3600000)).find((part) => part.type === 'dayPeriod')?.value;
+    names = { am: period(0) ?? 'AM', pm: period(12) ?? 'PM' };
+    periods.set(language, names);
+  }
+  return hour < 12 ? names.am : names.pm;
+}
+
 export function clock(step: number, short = false) {
   const minutes = (720 + Math.floor(step * 15)) % 1440;
   const hour = Math.floor(minutes / 60);
@@ -13,7 +32,8 @@ export function clock(step: number, short = false) {
   return (
     String(hour % 12 || 12) +
     (short && minute === '00' ? '' : ':' + minute) +
-    (hour < 12 ? '\u00a0AM' : '\u00a0PM')
+    '\u00a0' +
+    dayPeriod(hour)
   );
 }
 
@@ -24,7 +44,8 @@ export function range(start: number, end: number, compact = false) {
     return compact ? a.slice(0, 2) + '–' + b.slice(0, 2) : a + '–' + b;
   }
   // Word joiners keep both ends of a range together in translated prose.
-  return (a.slice(-3) === b.slice(-3) ? a.slice(0, -3) : a) + '\u2060–\u2060' + b;
+  const suffix = a.indexOf('\u00a0');
+  return (b.endsWith(a.slice(suffix)) ? a.slice(0, suffix) : a) + '\u2060–\u2060' + b;
 }
 
 export function schedule() {

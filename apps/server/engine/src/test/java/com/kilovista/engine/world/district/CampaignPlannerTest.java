@@ -12,6 +12,7 @@ import com.kilovista.engine.world.Season;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
@@ -63,7 +64,7 @@ class CampaignPlannerTest {
     double held = -1 - 2 * Math.ulp(1.0);
     var values = new double[96];
     values[40] = 1;
-    var late = HardForecast.site(values);
+    var late = HardForecast.site(Arrays.stream(values).boxed().toList());
     assertAll(
         () -> assertEquals(WorldCampaign.Risk.SAFE, risk(held, .95), "Held export"),
         () -> assertEquals(WorldCampaign.Risk.EDGE, risk(held, .96), "Hidden import"),
@@ -76,7 +77,7 @@ class CampaignPlannerTest {
     var values = new double[96];
     values[0] = export;
     values[1] = demand;
-    return HardForecast.site(values).risk();
+    return HardForecast.site(Arrays.stream(values).boxed().toList()).risk();
   }
 
   // The digest uses the record representation of these fields.
@@ -165,7 +166,7 @@ class CampaignPlannerTest {
   @Test
   void concurrentPlansMatchDirectPhysics() throws Exception {
     var planner = new WorldCampaign();
-    var physics = new CampaignPhysics(WorldCampaignTable.SEED);
+    var physics = new CampaignPhysics(CampaignRules.SEED);
     try (var pool = Executors.newFixedThreadPool(8)) {
       for (var season : Season.values()) {
         var requests =
@@ -173,8 +174,7 @@ class CampaignPlannerTest {
                 .mapToObj(
                     i ->
                         pool.submit(
-                            () ->
-                                planner.plan(season.name(), WorldCampaignTable.ITEMS, true, true)))
+                            () -> planner.plan(season.name(), CampaignRules.ITEMS, true, true)))
                 .toList();
         var first = Objects.requireNonNull(requests.getFirst().get());
         var results = new ArrayList<WorldCampaign.Plan>();
@@ -182,7 +182,7 @@ class CampaignPlannerTest {
           results.add(request.get());
         }
         var result =
-            physics.evaluate(season, CampaignPhysics.ALL, true, true, WorldCampaignTable.BATTERY);
+            physics.evaluate(season, CampaignPhysics.ALL, true, true, CampaignRules.BATTERY);
         assertAll(
             () -> assertEquals(Collections.nCopies(8, first), results, "Shared settings"),
             () -> assertEquals(result.forecast(), first.forecast(), "Forecast"),
@@ -196,7 +196,7 @@ class CampaignPlannerTest {
   @Test
   void plansMatchDirectSimulation() {
     var planner = new CampaignPlanner();
-    var physics = new CampaignPhysics(WorldCampaignTable.SEED);
+    var physics = new CampaignPhysics(CampaignRules.SEED);
     int winner = CampaignPhysics.BAT_A | CampaignPhysics.LARGE_B;
     for (var season : Season.values()) {
       if (season == Season.WINTER) {
@@ -209,7 +209,7 @@ class CampaignPlannerTest {
         boolean spread = season == Season.WINTER && mask == winner;
         boolean full = spread || mask != winner;
         var plan = planner.plan(season, mask, full, spread);
-        var outcome = physics.evaluate(season, mask, full, spread, WorldCampaignTable.BATTERY);
+        var outcome = physics.evaluate(season, mask, full, spread, CampaignRules.BATTERY);
         assertAll(
             () -> verifyDays(plan),
             () -> assertEquals(outcome.forecast(), plan.forecast(), "Forecast"),

@@ -61,6 +61,7 @@ it('ignores late responses, reuses plans and retries without losing purchases', 
     await late;
   });
   expect(game().plan.full).toBe(true);
+  expect(transport.mock.calls[2]?.[1]?.signal?.aborted).toBe(true);
   act(() => send('BA'));
   await waitFor(() => expect(game().error).toBe('retry'));
   act(() => send('retry'));
@@ -86,9 +87,15 @@ async function navigate(move: () => void) {
 }
 
 it.each(['failure', 'back', 'mismatch'])('leaves a rival cleanly on %s', async (mode) => {
-  const { game } = await import('./game/finished-year.test-support');
+  const { finishedYear } = await import('./game/finished-year.test-support');
+  const game = finishedYear(0);
   const { startTrial } = await import('./game/finale-state');
-  const trial = { ...startTrial(game), phase: 'result', stored: true };
+  const trial = {
+    ...startTrial(game),
+    phase: 'result',
+    stored: true,
+    summary: { safe: 1000, stars: 3, days: '.'.repeat(1000), causes: [], forecast: [] },
+  };
   const entry = { screen: 'game', riverside: 'race' };
   const saved = mode === 'mismatch' ? { ...game, rules: { ...game.rules, version: '2' } } : game;
   const resume = { game: saved, trial, key: 'race' };

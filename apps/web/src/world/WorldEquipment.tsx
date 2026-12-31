@@ -177,8 +177,11 @@ export function SiteAlarm({
   const ref = useRef<Group>(null);
   const [x, z] = sites[site];
   const radius = site === 'BLOCK' ? 124 : site === 'SUBSTATION' ? 99 : 63;
-  useFrame(({ clock }) => {
-    ref.current!.scale.setScalar(motion ? 1 + 0.07 * Math.sin(clock.elapsedTime * 4) : 1);
+  useFrame(({ clock, invalidate }) => {
+    ref.current?.scale.setScalar(motion ? 1 + 0.07 * Math.sin(clock.elapsedTime * 4) : 1);
+    if (motion) {
+      invalidate();
+    }
   });
   return (
     <group ref={ref} position={[x, 8, z]} rotation={[-Math.PI / 2, 0, 0]}>

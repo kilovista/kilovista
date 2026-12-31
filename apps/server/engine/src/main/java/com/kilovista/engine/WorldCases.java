@@ -31,9 +31,20 @@ public final class WorldCases {
       List<Setting> settings,
       List<Goal> goals,
       Map<String, List<Long>> facts,
-      List<Choice> choices) {}
+      List<Choice> choices) {
+    public Replay {
+      settings = List.copyOf(settings);
+      goals = List.copyOf(goals);
+      facts = Snapshots.series(facts);
+      choices = List.copyOf(choices);
+    }
+  }
 
-  public record Setting(String key, List<?> values) {}
+  public record Setting(String key, List<?> values) {
+    public Setting {
+      values = List.copyOf(values);
+    }
+  }
 
   public record Goal(String key, double limit, String comparison) {}
 
@@ -42,7 +53,14 @@ public final class WorldCases {
       List<Score> scores,
       Map<String, List<Long>> series,
       Map<String, Integer> details,
-      String year) {}
+      String year) {
+    public Choice {
+      positions = List.copyOf(positions);
+      scores = List.copyOf(scores);
+      series = Snapshots.series(series);
+      details = Snapshots.ordered(details);
+    }
+  }
 
   public record Score(double value, boolean earned, @Nullable Cause cause) {}
 

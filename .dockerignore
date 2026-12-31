@@ -31,6 +31,12 @@
 !apps/server/worker/src/
 !apps/server/worker/src/main/
 !apps/server/worker/src/main/**
+!apps/server/messaging/
+!apps/server/messaging/build.gradle.kts
+!apps/server/messaging/gradle.lockfile
+!apps/server/messaging/src/
+!apps/server/messaging/src/main/
+!apps/server/messaging/src/main/**
 !apps/server/engine/
 !apps/server/engine/build.gradle.kts
 !apps/server/engine/gradle.lockfile
@@ -52,6 +58,7 @@
 !apps/web/public/**
 !apps/web/tsconfig.json
 !apps/web/vite.config.ts
+!validation/cases/campaign/1.0.0/economy.json
 
 !tools/
 !tools/quality/

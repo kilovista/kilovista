@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { OrthographicCamera, Vector3 } from 'three';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { gameAnchors, houseSize, representatives, modelScale } from './game/district-layout';
-import { applyFrame, frameFor, moodFrame } from './WorldCamera';
+import { applyFrame, districtPins, frameFor, moodFrame } from './WorldCamera';
 import { canvasCamera, estateLots, estateCentre } from './world-layout';
 
 it.each(['A', 'B'] as const)('frames all lots of %s between the Start panels', (id) => {
@@ -13,7 +13,7 @@ it.each(['A', 'B'] as const)('frames all lots of %s between the Start panels', (
   const roof = (houseSize.x + houseSize.z) * Math.SQRT1_2 * modelScale * frame.zoom;
   expect(roof).toBeGreaterThanOrEqual(20);
   const view = cameraFor(width, 632, 0, 0);
-  applyFrame(view, frame, { width, height: 632 }, id, null, null, null, undefined);
+  applyFrame(view, frame, { width, height: 632 });
   for (const lot of estateLots.slice(0, id === 'A' ? 80 : 60)) {
     const centre = new Vector3(lot.x, 6, lot.z).project(view);
     expect(Math.abs(centre.x) + roof / width).toBeLessThan(1);
@@ -59,7 +59,7 @@ it.each(viewports)(
       }
     }
     for (const frame of frames) {
-      applyFrame(camera, frame, { width, height }, undefined, null, null, null, undefined);
+      applyFrame(camera, frame, { width, height });
       for (const [x, y] of [
         [-1, -1],
         [-1, 1],
@@ -89,9 +89,18 @@ it.each(viewports)(
     });
     const { frame, bottom } = moodFrame(width, height, undefined, right, gutter);
     camera.setViewOffset(width, height, (right - gutter) / 2, bottom / 2, width, height);
-    applyFrame(camera, frame, { width, height }, undefined, tags, null, null, undefined);
+    const lookup = vi.spyOn(tags, 'querySelector');
+    const pins = districtPins(tags);
+    applyFrame(camera, frame, { width, height }, pins, true);
+    for (const { button } of buttons) {
+      expect(button.style.translate).not.toBe('');
+      expect(button.style.left).toBe('0px');
+    }
+    applyFrame(camera, frame, { width, height }, pins);
+    expect(lookup).toHaveBeenCalledTimes(4);
     for (const { button, point } of buttons) {
       const anchor = new Vector3(...point).project(camera);
+      expect(button.style.translate).toBe('');
       const left = Number.parseFloat(button.style.left);
       const top = Number.parseFloat(button.style.top);
       expect(left).toBeCloseTo(((1 + anchor.x) * width) / 2);
@@ -112,7 +121,7 @@ it.each([
   const camera = cameraFor(width, height, 0, right);
   const { frame, bottom } = moodFrame(width, height, undefined, right);
   camera.setViewOffset(width, height, right / 2, bottom / 2, width, height);
-  applyFrame(camera, frame, { width, height }, undefined, null, null, null, undefined);
+  applyFrame(camera, frame, { width, height });
   const houses = representatives('A', 0.4).concat(representatives('B', 0.4));
   for (const point of [
     ...Object.values(gameAnchors),
@@ -130,7 +139,7 @@ it.each([
     const focus = site === 'C' ? 'BLOCK' : site === 'station' ? 'SUBSTATION' : (site as 'A' | 'B');
     const close = moodFrame(width, height, focus, right).frame;
     expect(close.zoom).toBeGreaterThan(frame.zoom);
-    applyFrame(camera, close, { width, height }, undefined, null, null, null, undefined);
+    applyFrame(camera, close, { width, height });
     const p = new Vector3(...point).project(camera);
     expect(Math.abs(p.y)).toBeLessThan(0.8);
     const fraction = ((p.x + 1) * width) / 2 / (width - right);

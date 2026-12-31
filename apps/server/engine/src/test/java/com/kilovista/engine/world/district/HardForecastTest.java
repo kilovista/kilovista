@@ -10,11 +10,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.kilovista.engine.WorldCampaign.Risk;
 import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 class HardForecastTest {
+  @Test
+  void repeatedForecastAppliesTheAllowanceExactlyOnceWithoutChangingInput() {
+    var readings = new ArrayList<>(Collections.nCopies(WorldTime.STEPS, 0.0));
+    readings.set(WorldTime.NIGHT_STEP, .96);
+    var first = HardForecast.site(readings);
+    var second = HardForecast.site(readings);
+    assertAll(
+        () ->
+            assertEquals(.96, readings.get(WorldTime.NIGHT_STEP), "Caller still owns the readings"),
+        () -> assertEquals(1.01, first.peak(), "The displayed forecast includes the allowance"),
+        () -> assertEquals(Risk.EDGE, second.risk(), "One late allowance"),
+        () -> assertEquals(first, second, "Repeatable forecast"));
+  }
+
   @Test
   void summerInverterDoesNotHideLateImport() {
     var hard =
@@ -43,7 +60,9 @@ class HardForecastTest {
   private static double night(double value) {
     var trace = new double[96];
     trace[WorldTime.NIGHT_STEP] = value;
-    return HardForecast.site(trace).readings().get(WorldTime.NIGHT_STEP);
+    return HardForecast.site(Arrays.stream(trace).boxed().toList())
+        .readings()
+        .get(WorldTime.NIGHT_STEP);
   }
 
   @Test

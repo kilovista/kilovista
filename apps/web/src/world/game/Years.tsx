@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { gameEntry, backBy } from '../../navigation/game-history';
 import { AppHeader } from '../../ui/AppHeader';
+import { useReadScope } from './use-read-scope';
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { PrimaryButton } from '../../ui/PrimaryButton';
 import type { CampaignWeather, RivalAdvice } from '../../api/client';
@@ -10,7 +12,7 @@ import { Tags } from './Finale';
 import { seasons, place, startTrial, order, type Trial } from './finale-state';
 import { type Game } from './world-game';
 
-import { identity, years, writeYears, saveYear, type Year } from './year-store';
+import { identity, years, renameYear, saveYear, type Year } from './year-store';
 import { api, replayYear, compare, type Source } from './year-replay';
 import { decode } from './year-code';
 import { explain } from './year-field';
@@ -22,13 +24,6 @@ export type Archive =
   | { comparison: Awaited<ReturnType<typeof compare>> };
 export type Launch = (game: Game, trial?: Trial, mode?: 'day' | 'rival') => void;
 export type Library = { source: Source; game: Game; open: (a: Archive) => void; launch: Launch };
-function renameYear(year: Year, value: string) {
-  const name = value.trim() || year.name;
-  if (name === year.name) {
-    return true;
-  }
-  return writeYears(years().map((y) => (identity(y) === identity(year) ? { ...y, name } : y)));
-}
 function Name({ year, commit }: { year: Year; commit: (name: string) => void }) {
   const { t } = useLabels();
   const field = useRef<HTMLInputElement>(null);
@@ -108,7 +103,7 @@ function Name({ year, commit }: { year: Year; commit: (name: string) => void }) 
   );
 }
 function Header({ archive, open }: { archive?: Archive; open: Library['open'] }) {
-  const home = () => history.go(-(history.state?.listDepth ?? 1));
+  const home = () => backBy(gameEntry().listDepth ?? 1);
   const { t } = useLabels();
   return (
     <AppHeader
@@ -215,8 +210,8 @@ function List({ source, open, launch }: Library) {
   const [rows, refresh] = useState(years);
   // Reloading a saved race can also return to an archive with no selection.
   useLayoutEffect(() => {
-    if (history.state?.screen === 'archive') {
-      history.replaceState({ ...history.state, screen: 'years' }, '');
+    if (gameEntry().screen === 'archive') {
+      history.replaceState({ ...gameEntry(), screen: 'years' }, '');
     }
   }, []);
   // A Back navigation can mount this list before the heading's cleanup saves its draft.
@@ -230,16 +225,19 @@ function List({ source, open, launch }: Library) {
   const formOpen = code !== undefined;
   const { entry, input } = useCodeFocus(formOpen);
   const selected = rows.filter((y) => checked.includes(y));
-  async function run(task: () => Promise<void>) {
-    const id = history.state.riverside;
+  const beginRead = useReadScope();
+  async function run(task: (signal: AbortSignal) => Promise<void>) {
+    const signal = beginRead();
     wait(true);
     say('');
     try {
-      await task();
+      await task(signal);
     } catch {
-      say(t('years.retry'));
+      if (!signal.aborted) {
+        say(t('years.retry'));
+      }
     } finally {
-      if (history.state?.riverside === id) {
+      if (!signal.aborted) {
         wait(false);
       }
     }
@@ -251,12 +249,12 @@ function List({ source, open, launch }: Library) {
       say('');
     }
   }
-  async function load() {
-    const request = decode(code!);
+  async function load(signal: AbortSignal) {
+    const request = decode(code ?? '');
     if (!request || request.version !== source.rules.version) {
       return say(t('years.wrong'));
     }
-    const result = await replayYear(source, request);
+    const result = await replayYear(source, request, signal);
     if (!result) {
       return say(t('years.cost'));
     }
@@ -268,20 +266,19 @@ function List({ source, open, launch }: Library) {
     check([]);
     say(t('years.saved'));
   }
-  async function view(year: Year) {
-    const entry = history.state;
-    const weather = await api().getCampaignWeather(year.seed);
+  async function view(year: Year, signal: AbortSignal) {
+    const weather = await api(signal).getCampaignWeather(year.seed);
+    signal.throwIfAborted();
     if (weather.version !== year.version) {
       return say(t('years.retry'));
     }
-    if (history.state === entry) {
-      open({ year, weather });
-    }
+    open({ year, weather });
   }
-  async function both() {
-    const entry = history.state;
-    const comparison = await compare(selected[0]!, selected[1]!);
-    if (history.state === entry) {
+  async function both(signal: AbortSignal) {
+    const [newer, older] = selected;
+    if (newer && older) {
+      const comparison = await compare(newer, older, api(signal));
+      signal.throwIfAborted();
       open({ comparison });
     }
   }
@@ -302,7 +299,11 @@ function List({ source, open, launch }: Library) {
                   check(e.target.checked ? [...checked, y] : checked.filter((row) => row !== y))
                 }
               />
-              <button type="button" disabled={busy} onClick={() => void run(() => view(y))}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run((signal) => view(y, signal))}
+              >
                 <span>
                   <strong>{y.name}</strong>
                   <b>

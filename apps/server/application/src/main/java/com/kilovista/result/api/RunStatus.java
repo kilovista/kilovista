@@ -17,6 +17,13 @@ public enum RunStatus {
     wireValue = databaseValue;
   }
 
+  public boolean terminal() {
+    return switch (this) {
+      case COMPLETED, FAILED, CANCELLED -> true;
+      case QUEUED, RUNNING -> false;
+    };
+  }
+
   public String databaseValue() {
     return wireValue;
   }

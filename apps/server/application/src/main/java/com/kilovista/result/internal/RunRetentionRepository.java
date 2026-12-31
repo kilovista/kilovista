@@ -5,8 +5,6 @@ package com.kilovista.result.internal;
 
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Deletes finished runs past their age or count limit. */
@@ -17,9 +15,10 @@ final class RunRetentionRepository {
     this.jdbc = jdbc;
   }
 
-  List<UUID> expiredRuns(Instant keptAfter, Instant settledBefore, int maxRuns, int limit) {
-    return jdbc.query(
+  int deleteExpired(Instant keptAfter, Instant settledBefore, int maxRuns, int limit) {
+    return jdbc.update(
         """
+        WITH victims AS (
         SELECT run_id FROM (
             SELECT run_id, terminal_at,
                 row_number() OVER (ORDER BY terminal_at DESC, run_id DESC) AS position
@@ -29,15 +28,13 @@ final class RunRetentionRepository {
         WHERE terminal_at < ? AND (terminal_at < ? OR position > ?)
         ORDER BY terminal_at, run_id
         LIMIT ?
+        )
+        DELETE FROM run_record r USING victims
+        WHERE r.run_id = victims.run_id AND r.terminal_at IS NOT NULL
         """,
-        (row, number) -> row.getObject("run_id", UUID.class),
         Timestamp.from(settledBefore),
         Timestamp.from(keptAfter),
         maxRuns,
         limit);
-  }
-
-  void delete(UUID runId) {
-    jdbc.update("DELETE FROM run_record WHERE run_id=? AND terminal_at IS NOT NULL", runId);
   }
 }

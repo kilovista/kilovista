@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { backBy, gameEntry, type Screen } from '../../navigation/game-history';
 import { useEffectEvent, useEffect, useRef, useState } from 'react';
 import { resumeRun } from './use-rival';
 
@@ -8,7 +9,7 @@ const key = 'kilovista.welcome';
 let remembered = false;
 
 export function firstVisit(search: string) {
-  if (search || remembered || history.state?.freePlay || history.state?.screen === 'start') {
+  if (search || remembered || gameEntry().freePlay || gameEntry().screen === 'start') {
     return false;
   }
   try {
@@ -26,33 +27,29 @@ function remember() {
   }
 }
 
-type Screen = 'start' | 'first' | 'welcome' | 'game' | 'years' | 'archive';
-
-function savedList(screen: Screen = history.state?.screen) {
-  return ['years', 'archive'].includes(screen);
+function savedList(screen: Screen | undefined = gameEntry().screen) {
+  return screen === 'years' || screen === 'archive';
 }
 // Each reloaded archive can leave another list entry between here and Start.
 function archiveHistory(next: Screen) {
   if (next === 'archive') {
-    return { listDepth: (history.state.listDepth ?? 1) + 1 };
+    return { listDepth: (gameEntry().listDepth ?? 1) + 1 };
   }
   if (next === 'game' && savedList()) {
-    return { archiveDepth: history.state.listDepth ?? 1 };
+    return { archiveDepth: gameEntry().listDepth ?? 1 };
   }
   return {};
 }
 // End game can return to an archive. The logo always leaves that archive too.
 export function gameHome(end: () => void) {
-  const { archiveDepth, depth = 0 } = history.state ?? {};
-  if (archiveDepth) {
-    history.go(-(archiveDepth + 1 + depth));
-  } else {
+  const { archiveDepth, depth = 0 } = gameEntry();
+  if (!archiveDepth || !backBy(archiveDepth + 1 + depth)) {
     end();
   }
 }
 
 export function matchesCampaign(version: string | undefined) {
-  const { attempt, watched, resume } = history.state ?? {};
+  const { attempt, watched, resume } = gameEntry();
   return (
     (!attempt || (!!version && attempt.version === version)) &&
     (!watched || (!!version && watched.version === version)) &&
@@ -65,10 +62,10 @@ export function useSession(search: string, version?: string) {
   const [screen, show] = useState<Screen>(() =>
     resumeRun() ? 'game' : savedList() ? 'years' : firstVisit(search) ? 'first' : 'start',
   );
-  const entry = useRef<string | undefined>(resumeRun() ? history.state.riverside : undefined);
+  const entry = useRef<string | undefined>(resumeRun() ? gameEntry().riverside : undefined);
   const [status, statusTo] = useState<'start' | 'loading' | 'retry' | 'invalid'>('start');
   const generation = useRef(0);
-  const initialEntry = useRef(history.state);
+  const initialEntry = useRef(gameEntry());
   const subscribed = useRef(false);
   const help = useRef<HTMLButtonElement>(null);
   const welcome = screen === 'first' || screen === 'welcome';
@@ -126,7 +123,7 @@ export function useSession(search: string, version?: string) {
       if (welcome) {
         remember();
       }
-      const state = history.state;
+      const state = gameEntry();
       if (savedList() && entry.current !== state.riverside) {
         // The list can be rebuilt from storage. Its game is no longer in memory.
         show('years');
@@ -136,7 +133,7 @@ export function useSession(search: string, version?: string) {
         entry.current = undefined;
       }
       const same = entry.current && state?.riverside === entry.current;
-      show(same ? state.screen : 'start');
+      show(same && state.screen ? state.screen : 'start');
     }
     function escape(event: KeyboardEvent) {
       if (screen === 'start' || event.key !== 'Escape' || event.defaultPrevented) {
@@ -148,7 +145,7 @@ export function useSession(search: string, version?: string) {
     // Forward can land between the initial render and this subscription.
     if (!subscribed.current) {
       subscribed.current = true;
-      if (initialEntry.current !== history.state) {
+      if (initialEntry.current !== gameEntry()) {
         restore();
       }
     }

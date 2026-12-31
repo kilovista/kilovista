@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.kilovista.engine.RandomCases;
 import com.kilovista.engine.RandomCases.IntRange;
+import com.kilovista.engine.WorldCampaign;
 import com.kilovista.engine.world.Campaign;
 import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldEstate;
@@ -22,6 +23,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class FinaleTest {
+  @Test
+  void planningPeaksAreIndependentOfTrialSeed() {
+    for (var key : List.of("half-sync", "half-spread-CA-BB-TS-WA", "full-sync-CA-CB-WB")) {
+      var forecast = WorldCampaign.forecast(key);
+      for (int seed : List.of(1, 2026)) {
+        assertEquals(WorldCampaign.finale(key, seed).forecast(), forecast, key);
+      }
+    }
+  }
+
   private static final Campaign CITY = Campaign.RIVERSIDE;
 
   @ParameterizedTest
@@ -75,16 +86,16 @@ class FinaleTest {
     var weather = season.trial(seed, 1, CITY);
     var compact = plan.compact(weather);
     var full = plan.full(weather);
-    assertArrayEquals(full.a(), compact.a(), "Estate A");
-    assertArrayEquals(full.b(), compact.b(), "Estate B");
-    assertArrayEquals(full.sub(), compact.sub(), "Station");
-    assertArrayEquals(full.solarA(), compact.solarA(), "Solar A");
-    assertArrayEquals(full.solarB(), compact.solarB(), "Solar B");
+    assertEquals(full.a(), compact.a(), "Estate A");
+    assertEquals(full.b(), compact.b(), "Estate B");
+    assertEquals(full.sub(), compact.sub(), "Station");
+    assertEquals(full.solarA(), compact.solarA(), "Solar A");
+    assertEquals(full.solarB(), compact.solarB(), "Solar B");
     assertEquals(full.bill(), compact.bill(), "Meter totals");
     assertEquals(full.carsReady(), compact.carsReady(), "Cars ready");
     var preview =
         new CampaignPhysics(2026)
-            .draws(plan.forecastDay(), mask, WorldCampaignTable.BATTERY)
+            .draws(plan.forecastDay(), mask, CampaignRules.BATTERY)
             .apply(full);
     int rating = (mask & 512) == 0 ? WorldDistrict.SUBSTATION_KVA : 1000;
     var peaks =
@@ -140,7 +151,8 @@ class FinaleTest {
     var next = event.supply(day);
     for (int i = 0; i < 96; i++) {
       double load = i >= 16 && i < 32 ? 100000 : 0;
-      assertEquals(day.sub()[i].watts() + load, next.sub()[i].watts(), "Evening fast charging");
+      assertEquals(
+          day.sub().get(i).watts() + load, next.sub().get(i).watts(), "Evening fast charging");
     }
     assertEquals(day.bill() + 480, next.bill(), "400 kWh at daytime price");
   }

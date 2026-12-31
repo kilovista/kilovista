@@ -86,8 +86,10 @@ final class WorldDayViewTest {
       var car = model.houses().get(result.houseId()).car().orElseThrow();
       var view = site.cars().get(i);
       assertEquals(result.houseId(), view.houseId(), "house");
-      assertEquals(car.arrival().toString(), view.arrival(), "arrival");
-      assertEquals(car.departure().toString(), view.departure(), "departure");
+      assertEquals(
+          car.arrival(run.steps().getFirst().start()).toString(), view.arrival(), "arrival");
+      assertEquals(
+          car.departure(run.steps().getFirst().start()).toString(), view.departure(), "departure");
       assertEquals(Math.round(car.needWh()), view.needWh(), "need");
       assertEquals(Math.round(result.shortKwh() * 1000), view.shortWh(), "shortfall");
       assertEquals(result.ready(), view.ready(), "ready");

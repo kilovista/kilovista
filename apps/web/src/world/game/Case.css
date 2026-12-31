@@ -1120,6 +1120,16 @@
   }
 }
 
+@media (width < 360px) {
+  .case-rules[data-form='tiles']:has(> label:nth-child(5)) label {
+    font-size: var(--kv-type-caption);
+    padding-inline: 0;
+  }
+  .case-stage:has(.outcome) .case-view.frost-view {
+    min-height: 210px;
+  }
+}
+
 @media (width < 440px) {
   [data-clock='12'] [data-mode='plan'] .bay-tag {
     grid-template-columns: 1fr;

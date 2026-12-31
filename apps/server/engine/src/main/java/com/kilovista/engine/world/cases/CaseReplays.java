@@ -313,7 +313,7 @@ public final class CaseReplays {
             "ovenW",
             row(busy, s -> 1000 * QuarterCase.ovens(s.index(), true))),
         r -> {
-          var peak = r.busy().peak();
+          var peak = r.peak();
           double excess = peak.gridKw() - r.orderKw();
           var steps = r.busy().steps();
           return new Reading(
@@ -365,7 +365,7 @@ public final class CaseReplays {
                       (double) r.red(),
                       r.ready(),
                       "shortfall",
-                      night.evening().call(),
+                      night.marginStep(),
                       -night.margin(),
                       night.number()),
                   score(

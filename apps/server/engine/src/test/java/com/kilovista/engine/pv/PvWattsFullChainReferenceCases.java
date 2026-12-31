@@ -68,7 +68,14 @@ public final class PvWattsFullChainReferenceCases {
     JsonNode allowances = fixture.required("numericalAllowances");
     var narrow = new TreeMap<String, Double>();
     for (String metric : List.of(POA, TCELL, "dc", "ac")) {
-      narrow.put(metric, number(allowances, metric));
+      // Keep the published fixture intact while enforcing tighter cross-library agreement.
+      double limit =
+          switch (metric) {
+            case POA -> 1e-7;
+            case TCELL -> 1e-8;
+            default -> 1e-6;
+          };
+      narrow.put(metric, Math.min(limit, number(allowances, metric)));
     }
     return new Case(
         id,

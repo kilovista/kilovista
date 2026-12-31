@@ -1,14 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { gameEntry, pushStage, type Run } from '../../navigation/game-history';
 import { useEffect, useState } from 'react';
-import { ApiError, createKilovistaClient, type RivalStatus } from '../../api/client';
+import {
+  ApiError,
+  createKilovistaClient,
+  type ProgressEvent,
+  type RivalStatus,
+} from '../../api/client';
 import { equipment, rivalPlan, type Trial } from './finale-state';
 import type { Game } from './world-game';
 
-type Run = { key: string; game: Game; trial: Trial };
 export function resumeRun(): Run | undefined {
-  return history.state?.stage === 'rival' ? history.state.resume : undefined;
+  const entry = gameEntry();
+  return entry.stage === 'rival' ? entry.resume : undefined;
 }
 const api = () => createKilovistaClient(location.origin);
 export function useAvailability(enabled = true) {
@@ -17,31 +23,66 @@ export function useAvailability(enabled = true) {
     if (!enabled) {
       return;
     }
-    let current = true;
+    let request: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    function stop() {
+      clearTimeout(timer);
+      request?.abort();
+    }
     function check() {
+      stop();
+      if (document.hidden) {
+        return;
+      }
+      request = new AbortController();
+      const { signal } = request;
       void api()
-        .getRivalAvailability()
+        .getRivalAvailability(AbortSignal.any([signal, AbortSignal.timeout(10000)]))
         .then(
-          (value) => {
-            if (current) {
-              set(value.available);
-            }
-          },
-          () => {
-            if (current) {
-              set(false);
-            }
-          },
-        );
+          (value) => value.available,
+          () => false,
+        )
+        .then((result) => {
+          if (!signal.aborted) {
+            set(result);
+            timer = setTimeout(check, 10000);
+          }
+        });
     }
     check();
-    const timer = setInterval(check, 10000);
+    document.addEventListener('visibilitychange', check);
     return () => {
-      current = false;
-      clearInterval(timer);
+      stop();
+      document.removeEventListener('visibilitychange', check);
     };
   }, [enabled]);
   return available;
+}
+
+function retryDelay(error: unknown) {
+  if (error instanceof ApiError && error.status === 503 && error.retryAfter) {
+    // The local API expresses capacity backoff as a number of seconds.
+    const seconds = Number(error.retryAfter);
+    if (Number.isSafeInteger(seconds) && seconds > 0) {
+      return Math.min(seconds, 86400) * 1000;
+    }
+  }
+  return 1200;
+}
+
+function pause(ms: number, signal: AbortSignal) {
+  if (signal.aborted) {
+    return;
+  }
+  return new Promise<void>((resolve) => {
+    function done() {
+      signal.removeEventListener('abort', done);
+      clearTimeout(timer);
+      resolve();
+    }
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done, { once: true });
+  });
 }
 
 export function useRival() {
@@ -65,7 +106,7 @@ export function useRival() {
     const start = last;
 
     function cancel() {
-      if (history.state?.riverside && history.state?.stage === 'day') {
+      if (gameEntry().riverside && gameEntry().stage === 'day') {
         return;
       }
       if (resumeRun()?.key === key) {
@@ -73,7 +114,7 @@ export function useRival() {
       }
       cancelled = !finished;
       if (cancelled && id) {
-        void client.cancelRival(id).catch(() => undefined);
+        void client.cancelRival(id, AbortSignal.timeout(15000)).catch(() => undefined);
       }
       set(undefined);
       update(undefined);
@@ -96,6 +137,9 @@ export function useRival() {
       wait(false);
       update(status);
     }
+    function stale(data: ProgressEvent) {
+      return data.runId !== id || (data.kind !== 'reset' && data.eventId <= sequence);
+    }
     async function stream(status: RivalStatus) {
       report(status);
       for await (const { id: eventId, data } of client.streamRivalProgress(
@@ -106,7 +150,7 @@ export function useRival() {
         if (abort.signal.aborted) {
           return;
         }
-        if (data.runId !== id || (data.kind !== 'reset' && data.eventId <= sequence)) {
+        if (stale(data)) {
           continue;
         }
         sequence = data.eventId;
@@ -128,6 +172,8 @@ export function useRival() {
           total: data.progress.totalUnits,
         });
       }
+      // A clean EOF from a proxy must not create a tight status/reconnect loop.
+      await pause(300, abort.signal);
     }
     async function read() {
       if (!id) {
@@ -138,14 +184,19 @@ export function useRival() {
             finale: rivalPlan(equipment(s), s.full, s.spread),
           },
           key,
+          // A Back navigation still needs the ID so the admitted run can be cancelled.
+          AbortSignal.timeout(15000),
         );
         id = receipt.id;
         if (cancelled) {
-          await client.cancelRival(id);
+          await client.cancelRival(id, AbortSignal.timeout(15000));
           return;
         }
       }
-      const status = await client.getRival(id);
+      const status = await client.getRival(
+        id,
+        AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]),
+      );
       if (abort.signal.aborted) {
         return;
       }
@@ -165,7 +216,7 @@ export function useRival() {
       clearInterval(timer);
       wait(false);
       update({ ...status, answer: null });
-      await new Promise((resolve) => setTimeout(resolve, Math.max(0, start + 3000 - Date.now())));
+      await pause(Math.max(0, start + 3000 - Date.now()), abort.signal);
       if (!abort.signal.aborted) {
         update(status);
       }
@@ -185,7 +236,7 @@ export function useRival() {
             }
             return;
           }
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await pause(retryDelay(error), abort.signal);
         }
       }
     }
@@ -206,11 +257,11 @@ export function useRival() {
     challenge(game: Game, trial: Trial) {
       fail(false);
       const resume = { game, trial: { ...trial, number: undefined }, key: crypto.randomUUID() };
-      const entry = history.state;
+      const entry = gameEntry();
       if (entry.stage === 'rival') {
         history.replaceState({ ...entry, resume }, '');
       } else {
-        history.pushState({ ...entry, stage: 'rival', depth: entry.depth + 1, resume }, '');
+        pushStage('rival', { resume });
       }
       set(resume);
     },

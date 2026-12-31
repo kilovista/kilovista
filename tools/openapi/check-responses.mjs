@@ -65,11 +65,20 @@ function checkEmpty(responses, status, type, body, label) {
   }
 }
 
-function checkResponse({ route, status, type, body }) {
+function checkResponse({ route, status, type, body, headers }) {
   const responses = operation(route);
   const label = route + ' ' + status;
   const response = responses[status];
   assert.ok(response, label);
+  for (const [name, header] of Object.entries(response.headers ?? {})) {
+    const key = Object.keys(headers).find(
+      (candidate) => candidate.toLowerCase() === name.toLowerCase(),
+    );
+    if (header.required || key) {
+      assert.ok(key, label + ' missing ' + name);
+      checkBody(header.schema, headers[key], label + ' ' + name);
+    }
+  }
   if (!response.content) {
     checkEmpty(responses, status, type, body, label);
     return;

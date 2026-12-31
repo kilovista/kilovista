@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import { Canvas, useFrame } from '@react-three/fiber';
+import type { Camera } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { SceneErrorBoundary } from './SceneErrorBoundary';
 import { WebGlContextStatus, useSceneStatus, webGlAvailable } from './webgl-context';
@@ -23,6 +24,12 @@ type BuildingProps = Pick<BlockProps, 'reading'> & {
   gridLimits: boolean;
 };
 
+function frameTower(camera: Camera, width: number, height: number) {
+  camera.zoom = Math.min(width / 550, height / 500) / modelScale;
+  camera.lookAt(0, 125 * modelScale, 0);
+  camera.updateProjectionMatrix();
+}
+
 function Tower({
   ready,
   running,
@@ -36,11 +43,11 @@ function Tower({
   const charging = reading.systems[2].watts > 0;
   const future = useMemo(() => blockModel(next), [next]);
   const parts = useMemo(() => blockModel(light), [light]);
-  useFrame(({ camera, size }) => {
-    camera.zoom = Math.min(size.width / 550, size.height / 500) / modelScale;
-    camera.lookAt(0, 125 * modelScale, 0);
-    camera.updateProjectionMatrix();
-  });
+  const { camera, size, invalidate } = useThree();
+  useLayoutEffect(() => {
+    frameTower(camera, size.width, size.height);
+    invalidate();
+  }, [camera, size, invalidate]);
   useLayoutEffect(ready, [ready]);
   return (
     <group scale={modelScale}>
@@ -96,7 +103,12 @@ function Building(props: BuildingProps) {
   const covered = !status.ready || status.contextLost;
   return (
     <SceneErrorBoundary fallback={<TowerMap />} onError={status.onFailure}>
-      <div className="world-canvas" data-covered={covered} aria-hidden="true">
+      <div
+        className="world-canvas"
+        data-context-lost={status.contextLost}
+        data-covered={covered}
+        aria-hidden="true"
+      >
         <Canvas
           orthographic
           camera={{ position: [300, 125 * modelScale + Math.SQRT2 * 300 * Math.tan(angle), 300] }}

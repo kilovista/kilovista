@@ -51,14 +51,13 @@ public final class EstateReplay {
             .toArray(double[][]::new);
   }
 
-  @SuppressWarnings("ArrayRecordComponent")
-  public record Meter(double[] watts, double[] solar, long ready, double bill) {}
+  public record Meter(PowerSeries watts, PowerSeries solar, long ready, double bill) {}
 
   public Meter apply(WorldDay day) {
     var heat =
         WorldHeating.profile(season, day, city).stream().mapToDouble(Double::doubleValue).toArray();
 
-    var schedule = new WorldSchedule(estate, forecast, day, starts);
+    var schedule = new WorldSchedule(estate, forecast, starts, day);
     var flow = new double[feeders.length][WorldTime.STEPS];
     var bills = new double[order.length];
     var solar = new double[WorldTime.STEPS];
@@ -76,44 +75,41 @@ public final class EstateReplay {
     }
     var plans = schedule.finalPlans();
     long ready = 0;
+    var charging = new double[WorldTime.STEPS];
     for (int id : order) {
       var car = plans.get(id);
       var house = estate.houses().get(id);
-      var charging = new double[WorldTime.STEPS];
+      Arrays.fill(charging, 0);
       if (car.isPresent()) {
         var visit = car.orElseThrow();
         ready += WorldRun.carResult(id, visit).ready() ? 1 : 0;
-        charge(visit, charging);
+        charge(charging, visit);
       }
-      bills[id] = meter(id, heat, scales[id], charging, flow[house.feeder()]);
+      bills[id] = meter(heat, charging, flow[house.feeder()], id, scales[id]);
     }
-    var watts = transformer(flow);
+    var watts = new double[WorldTime.STEPS];
+    for (int feeder : feeders) {
+      for (int i = 0; i < watts.length; i++) {
+        watts[i] += flow[feeder][i];
+      }
+    }
     for (int i = 0; i < solar.length; i++) {
       solar[i] -= errors[i];
     }
-    return new Meter(watts, solar, ready, Arrays.stream(bills).sum());
+    return new Meter(
+        new PowerSeries(watts), new PowerSeries(solar), ready, Arrays.stream(bills).sum());
   }
 
-  private double[] transformer(double[]... flow) {
-    var watts = new double[WorldTime.STEPS];
-    for (int f : feeders) {
-      for (int i = 0; i < watts.length; i++) {
-        watts[i] += flow[f][i];
-      }
-    }
-    return watts;
-  }
-
-  private static void charge(WorldCharging visit, double... charging) {
-    for (int i = WorldTime.step(visit.start()); i < WorldTime.step(visit.car().departure()); i++) {
-      charging[i] = visit.meanAcW(WorldTime.at(i), WorldTime.at(i + 1));
+  private static void charge(double[] charging, WorldCharging visit) {
+    for (int i = visit.start(); i < visit.car().departureStep(); i++) {
+      charging[i] = visit.meanAcW(i);
       if (charging[i] == 0) {
         break;
       }
     }
   }
 
-  private double meter(int id, double[] heat, double scale, double[] charging, double... feeder) {
+  private double meter(double[] heat, double[] charging, double[] feeder, int id, double scale) {
     boolean pump = !estate.houses().get(id).pumpW().isEmpty();
     double cost = 0;
     for (int i = 0; i < feeder.length; i++) {

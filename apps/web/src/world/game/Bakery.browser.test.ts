@@ -2,20 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // @vitest-environment node
-import axe from 'axe-core';
+import { assertAccessible } from '../../integration/accessibility';
 import type { Browser, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { errorsOf, launchBrowser, playback, webUrl, withPage } from '../../integration/browser';
 import { initialize } from '../../integration/consistency-support';
-
-async function accessible(page: Page) {
-  await page.addScriptTag({ content: axe.source });
-  const issues = await page.evaluate(async () => {
-    const result = await (window as Window & typeof globalThis & { axe: typeof axe }).axe.run();
-    return result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]);
-  });
-  expect(issues).toEqual([]);
-}
 
 async function capture(page: Page, name: string) {
   expect(await page.locator('main').innerText()).not.toContain('NaN');
@@ -127,7 +118,7 @@ describe.runIf(playback)('Bakery', () => {
             const meter = page.locator('.bakery-meter strong');
             await checkControls(page);
             await capture(page, 'plan-' + width + '-' + language);
-            await accessible(page);
+            await assertAccessible(page);
             if (width === 1440) {
               await playNight(page);
             } else {
@@ -142,7 +133,7 @@ describe.runIf(playback)('Bakery', () => {
             const hint = await page.locator('.outcome-hint').innerText();
             expect(hint).toContain('22:00');
             await capture(page, 'lost-default-' + width);
-            await accessible(page);
+            await assertAccessible(page);
             await enter();
             expect(await page.locator('.outcome-hint').innerText()).toBe(hint);
             expect(await slider.getAttribute('aria-valuetext')).toBe('22:00');
@@ -151,7 +142,7 @@ describe.runIf(playback)('Bakery', () => {
             await enter();
             expect(await meter.innerText()).toBe('36 / 30 kW');
             expect(await page.locator('.bakery-meter').getAttribute('data-over')).toBe('true');
-            await accessible(page);
+            await assertAccessible(page);
             if (width === 1440) {
               await capture(page, 'lost-30');
             }

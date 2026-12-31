@@ -122,6 +122,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('uses singular, few and many on the nurse board', () => {
+  const pl = i18n.getFixedT('pl', 'world');
+  const en = i18n.getFixedT('en', 'world');
+  expect(pl('cases.nurse.why', { count: 0 })).toContain('zawsze');
+  expect(pl('cases.nurse.why', { count: 1 })).toContain('1 nocą');
+  expect(en('cases.nurse.why', { count: 1 })).toContain('1 night,');
+  expect([1, 2, 5, 12, 24].map((count) => pl('cases.nurse.year', { count }))).toEqual([
+    '1 noc',
+    '2 noce',
+    '5 nocy',
+    '12 nocy',
+    '24 noce',
+  ]);
+  expect(pl('cases.nurse.maxMiss', { count: 1 })).toContain('1 nieudana noc');
+  expect(pl('cases.nurse.maxMiss', { count: 3 })).toContain('3 nieudane noce');
+});
+
 function reasons(
   pl: boolean,
   n: number,
@@ -302,7 +319,7 @@ it('keeps the lead visible from both cameras and the model inside its rendering 
     expect(projected[0]!.y - projected[1]!.y).toBeGreaterThan(0.15);
     expect(projected[1]!.y).toBeGreaterThan(-0.65);
   }
-  const fleet = Object.entries(hatchback).filter(
+  const fleet = Object.entries(hatchback()).filter(
     ([name]) => !['post', 'screen', 'lead', 'glow'].includes(name),
   );
   const models = [garden(), grove()];

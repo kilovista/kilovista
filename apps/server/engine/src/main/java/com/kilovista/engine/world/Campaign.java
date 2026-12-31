@@ -5,71 +5,85 @@ package com.kilovista.engine.world;
 
 /** Shared seasonal adoption floors and stress-day assumptions. */
 public record Campaign(
-    double cars,
-    double pumps,
+    Adoption autumn,
+    Adoption winter,
+    Adoption spring,
+    Adoption summer,
     double lossWPerK,
     double coldK,
     double longTrip,
-    double pv,
     double newWp,
-    double springCars,
-    double summerCars,
-    double summerPumps,
-    double springPv,
     boolean finished,
     int secondCarPercent,
     int homes) {
+  public record Adoption(double cars, double pumps, double panels) {
+    public Adoption {
+      for (double share : new double[] {cars, pumps, panels}) {
+        if (!(share >= 0 && share <= 1)) {
+          throw new IllegalArgumentException("Expected an adoption share between zero and one");
+        }
+      }
+    }
+  }
+
+  public static final Campaign RIVERSIDE =
+      new Campaign(
+          new Adoption(.90, 0, .40),
+          new Adoption(.90, .45, .40),
+          new Adoption(.92, .45, .80),
+          new Adoption(.95, .60, .85),
+          190,
+          12,
+          1.50,
+          10000,
+          false,
+          0,
+          0);
+
   public Campaign installed(int extraCars, boolean allPumps, int extraHomes, boolean insulated) {
+    if (extraCars < 0 || extraCars > 100 * summer.cars() || extraHomes < 0) {
+      throw new IllegalArgumentException(
+          "Second cars require owners and housing growth must be nonnegative");
+    }
+    var finalSummer = allPumps ? new Adoption(summer.cars(), 1, summer.panels()) : summer;
     return new Campaign(
-        cars,
-        pumps,
+        autumn,
+        winter,
+        spring,
+        finalSummer,
         insulated ? 120 : lossWPerK,
         coldK,
         longTrip,
-        pv,
         newWp,
-        springCars,
-        summerCars,
-        allPumps ? 1 : summerPumps,
-        springPv,
         true,
         extraCars,
         extraHomes);
   }
-
-  public static final Campaign RIVERSIDE =
-      new Campaign(0.90, 0.45, 190, 12, 1.50, 0.85, 10000, .92, .95, .60, .80, false, 0, 0);
 
   /** Export restriction at estate transformers, a rule of the game. */
   public double reverseLimit() {
     return 0.70;
   }
 
-  public double carShare(Season season) {
-    if (finished) {
-      return summerCars;
-    }
-    return switch (season) {
-      case AUTUMN, WINTER -> cars;
-      case SPRING -> springCars;
-      case SUMMER -> summerCars;
+  private Adoption adoption(Season season) {
+    return switch (finished ? Season.SUMMER : season) {
+      case AUTUMN -> autumn;
+      case WINTER -> winter;
+      case SPRING -> spring;
+      case SUMMER -> summer;
     };
+  }
+
+  public double carShare(Season season) {
+    return adoption(season).cars();
   }
 
   public double pumpShare(Season season) {
-    return switch (finished ? Season.SUMMER : season) {
-      case AUTUMN -> 0;
-      case WINTER, SPRING -> pumps;
-      case SUMMER -> summerPumps;
-    };
+    return adoption(season).pumps();
   }
 
   public double panelShare(Season season) {
-    return switch (finished ? Season.SUMMER : season) {
-      case AUTUMN, WINTER -> .40;
-      case SPRING -> springPv;
-      case SUMMER -> pv;
-    };
+    return adoption(season).panels();
   }
 
   public double tripLimit(Season season) {

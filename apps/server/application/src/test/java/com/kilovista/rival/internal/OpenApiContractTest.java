@@ -14,7 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.kilovista.engine.RivalMatch;
 import com.kilovista.engine.WorldCases;
-import com.kilovista.result.api.JobResults;
+import com.kilovista.result.api.JobProgress;
 import com.kilovista.result.internal.ContractProgress;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -31,14 +31,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
@@ -62,7 +60,7 @@ class OpenApiContractTest {
       includeFilters = @ComponentScan.Filter(Controller.class))
   static class Controllers {
     @Bean
-    JobResults results() {
+    JobProgress results() {
       return ContractProgress.completed(ID);
     }
 
@@ -70,10 +68,10 @@ class OpenApiContractTest {
     RivalCoordinator runs() {
       var runs = mock(RivalCoordinator.class);
       when(runs.submit(eq("new"), any())).thenReturn(ID);
-      when(runs.submit(eq("used"), any()))
-          .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
-      when(runs.get(UNKNOWN)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
-      when(runs.cancel(UNKNOWN)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
+      when(runs.submit(eq("full"), any())).thenThrow(new RivalCapacity.Full());
+      when(runs.submit(eq("used"), any())).thenThrow(new RivalCoordinator.Conflict());
+      when(runs.get(UNKNOWN)).thenThrow(new RivalCoordinator.Missing());
+      when(runs.cancel(UNKNOWN)).thenThrow(new RivalCoordinator.Missing());
       when(runs.get(ID)).thenReturn(state("running"));
       when(runs.cancel(ID)).thenReturn(state("cancelled"));
       return runs;
@@ -130,6 +128,7 @@ class OpenApiContractTest {
             ROOT + "weather?seed=7",
             ROOT + "plans/WINTER-half-sync-CA-BA-BB",
             finale + "?seed=1",
+            finale + "/forecast",
             finale + "/days/2?seed=1",
             "/api/v1/world/days/55-staggered-25")) {
       var tag = Objects.requireNonNull(contract.capture(get(path)).getHeader("ETag"));
@@ -142,6 +141,7 @@ class OpenApiContractTest {
             ROOT + "weather",
             ROOT + "weather?seed=0",
             ROOT + "plans/bad",
+            ROOT + "finales/bad/forecast",
             finale,
             finale + "?seed=0",
             finale + "/days/1",
@@ -171,14 +171,15 @@ class OpenApiContractTest {
     } finally {
       slot.release();
     }
-    for (var key : List.of("new", "used")) {
+    for (var key : List.of("new", "used", "full")) {
       contract.capture(post(RIVALS).header("Idempotency-Key", key).contentType(json).content(body));
     }
     contract.capture(post(RIVALS).contentType(json).content("{}"));
-    for (var id : List.of(ID, UNKNOWN)) {
+    for (var id : List.of(ID.toString(), UNKNOWN.toString(), "bad", "1-1-1-1-1")) {
       var run = RIVALS + "/" + id;
       contract.capture(get(run));
-      contract.capture(get(run + "/progress"));
+      contract.capture(get(run + "/progress").accept("text/event-stream"));
+      contract.capture(post(run + "/cancel"));
       contract.capture(delete(run));
     }
     var progress = RIVALS + "/" + ID + "/progress";
@@ -190,7 +191,12 @@ class OpenApiContractTest {
             "bad",
             ID.toString().toUpperCase(Locale.ROOT) + ":1",
             "018f7e2a-4b1c-4abc-8def-0123456789ab:1")) {
-      assertEquals(400, contract.capture(get(progress).header(header, cursor)).getStatus(), cursor);
+      assertEquals(
+          400,
+          contract
+              .capture(get(progress).accept("text/event-stream").header(header, cursor))
+              .getStatus(),
+          cursor);
     }
   }
 }

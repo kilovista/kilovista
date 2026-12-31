@@ -134,8 +134,12 @@ class AdviceHttpTest {
         (Semaphore) Objects.requireNonNull(ReflectionTestUtils.getField(controller, "adviceSlot"));
     slot.acquire();
     try {
+      advice(BODY.replace("half", "other"))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.season").value("AUTUMN"));
       advice(BODY)
           .andExpect(status().isServiceUnavailable())
+          .andExpect(header().string("Retry-After", "1"))
           .andExpect(jsonPath("$.code").value("campaign-advice-busy"));
       mvc.perform(get(WEATHER)).andExpect(status().isOk());
       var finale = mvc.perform(get(ROOT + "finales/half-sync?seed=7")).andReturn().getResponse();

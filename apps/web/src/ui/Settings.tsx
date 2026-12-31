@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, useState } from 'react';
+import { useId, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { rememberLanguage, type Language } from '../i18n/language';
 import { choices, choose, usePreferences } from '../i18n/preferences';
@@ -49,6 +49,7 @@ export function Settings({ disabled }: { disabled?: boolean }) {
   const { t, i18n } = useTranslation();
   const prefs = usePreferences();
   const [open, setOpen] = useState(false);
+  const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const language = i18n.resolvedLanguage === 'pl' ? 'pl' : 'en';
@@ -100,6 +101,7 @@ export function Settings({ disabled }: { disabled?: boolean }) {
         ref={trigger}
         aria-label={t('settings.title') + ' ' + language.toUpperCase()}
         aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
         title={t('settings.title')}
         onClick={() => setOpen(!open)}
       >
@@ -107,7 +109,7 @@ export function Settings({ disabled }: { disabled?: boolean }) {
         <span>{language.toUpperCase()}</span>
       </button>
       {open && (
-        <div className="settings-list">
+        <div id={panelId} className="settings-list">
           {row(t('settings.language'), ['en', 'pl'], language, (value) => void select(value))}
           {row(t('settings.regional.currency'), choices.currency, prefs.currency, (value) =>
             choose('currency', value),

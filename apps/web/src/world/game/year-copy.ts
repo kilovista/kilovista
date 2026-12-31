@@ -87,6 +87,16 @@ export function badDays(t: Labels['t'], n: number, total: number, language: stri
     total,
   });
 }
+export function savedSeason(
+  t: Labels['t'],
+  season: (typeof seasons)[number],
+  count: number,
+  nights: boolean,
+) {
+  const adjective = nights && count === 1 ? 'nightAdj' : 'dayAdj';
+  return t(`rival.${adjective}.${season}`, { count });
+}
+
 export function savingVerb(t: Labels['t'], sentence: string, item: string) {
   return item.startsWith('I') ? sentence.replace(t('years.saves'), t('years.save')) : sentence;
 }
@@ -157,7 +167,7 @@ export function comparisonText(
   const sentence = t(nights ? 'rival.nights' : 'rival.saved', {
     count,
     item: itemLabel(labels, credit.item),
-    season: t(`rival.dayAdj.${credit.season}`, { count }),
+    season: savedSeason(t, credit.season, count, nights),
   });
   return {
     title,

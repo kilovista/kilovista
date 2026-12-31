@@ -1,9 +1,19 @@
 {
-  "app": { "documentTitle": "Kilovista · Riverside", "opening": "Opening Kilovista…" },
+  "app": {
+    "documentTitle": "Kilovista · Riverside",
+    "opening": "Opening Kilovista…",
+    "unavailable": "Riverside could not open this screen",
+    "recover": "Reload the page to try again or go back to Start.",
+    "reload": "Reload page"
+  },
   "settings": {
     "title": "Settings",
     "language": "Language",
-    "regional": { "currency": "Currency", "clock": "Clock", "units": "Units and grid" },
+    "regional": {
+      "currency": "Currency",
+      "clock": "Clock",
+      "units": "Units and grid"
+    },
     "note": "Riverside prices, not an exchange rate."
   }
 }

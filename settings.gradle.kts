@@ -18,5 +18,6 @@ dependencyResolutionManagement {
 rootProject.name = "kilovista"
 
 include(":apps:server:engine")
+include(":apps:server:messaging")
 include(":apps:server:application")
 include(":apps:server:worker")

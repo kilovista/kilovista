@@ -35,13 +35,40 @@ public final class WorldEstate {
 
   private final int[] pvRanks;
 
+  private final int homeCount;
+
   private final long generationSeed;
 
   WorldEstate(List<House> houses, int carCount, int[] pvRanks, long seed) {
-    this.pvRanks = Arrays.copyOf(pvRanks, houses.size());
+    this(houses, carCount, pvRanks, seed, 0);
+  }
+
+  private WorldEstate(List<House> houses, int carCount, int[] ranks, long seed, int newHomes) {
+    homeCount = ranks.length + newHomes;
+    pvRanks = Arrays.copyOf(ranks, houses.size());
+    if (houses.size() > ranks.length) {
+      rankExtensions(houses, ranks.length, newHomes);
+    }
     generationSeed = seed;
     generatedHouses = List.copyOf(houses);
     this.carCount = carCount;
+  }
+
+  private void rankExtensions(List<House> houses, int original, int newHomes) {
+    // Second cars have virtual meters. Only the added homes join the solar-first battery order.
+    int firstHome = houses.size() - newHomes;
+    Arrays.fill(pvRanks, original, firstHome, Integer.MAX_VALUE);
+    int roofs = 0;
+    for (int id = 0; id < original; id++) {
+      if (houses.get(id).hasPv()) {
+        roofs++;
+      } else {
+        pvRanks[id] += newHomes;
+      }
+    }
+    for (int id = firstHome; id < houses.size(); id++) {
+      pvRanks[id] = roofs + id - firstHome;
+    }
   }
 
   public static WorldEstate generate(long seed, int houseCount) {
@@ -94,7 +121,7 @@ public final class WorldEstate {
     if (candidate.finished()) {
       cars = extend(houses, cars, candidate, load, day, season);
     }
-    return new WorldEstate(houses, cars, pvRanks, generationSeed);
+    return new WorldEstate(houses, cars, pvRanks, generationSeed, candidate.homes());
   }
 
   private int extend(
@@ -153,7 +180,7 @@ public final class WorldEstate {
 
   boolean hasBattery(int id, double share) {
     // The seeded PV order already places every PV house ahead of every other house.
-    return pvRanks[id] < Math.round(share * generatedHouses.size());
+    return pvRanks[id] < Math.round(share * homeCount);
   }
 
   int nightCarCount(double nightShare) {
@@ -163,21 +190,24 @@ public final class WorldEstate {
   }
 
   static int[] shuffledRanks(int count, Random random) {
-    var order = new ArrayList<>(IntStream.range(0, count).boxed().toList());
-    Collections.shuffle(order, random);
+    // The same Fisher-Yates sequence as Collections.shuffle, preserving the seeded draws.
+    int[] order = IntStream.range(0, count).toArray();
+    for (int end = count; end > 1; end--) {
+      int slot = random.nextInt(end);
+      int old = order[slot];
+      order[slot] = order[end - 1];
+      order[end - 1] = old;
+    }
     int[] ranks = new int[count];
     for (int rank = 0; rank < count; rank++) {
-      ranks[order.get(rank)] = rank;
+      ranks[order[rank]] = rank;
     }
     return ranks;
   }
 
   private static Car car(int rank, Random random) {
     return new Car(
-        WorldTime.at(random.nextInt(16, 31)),
-        WorldTime.at(random.nextInt(72, 81)),
-        random.nextDouble(6000, 20000),
-        rank);
+        random.nextInt(16, 31), random.nextInt(72, 81), random.nextDouble(6000, 20000), rank);
   }
 
   private static House house(int id, Random random, Optional<Car> car, double pvWp) {
@@ -247,5 +277,26 @@ public final class WorldEstate {
     }
   }
 
-  public record Car(Instant arrival, Instant departure, double needWh, int nightRank) {}
+  /** A visit uses offsets from the noon of the simulated season. */
+  public record Car(int arrivalStep, int departureStep, double needWh, int nightRank) {
+    public Car {
+      if (arrivalStep < 0 || departureStep < arrivalStep || departureStep > WorldTime.STEPS) {
+        throw new IllegalArgumentException("Expected a visit within the simulated day");
+      }
+    }
+
+    public Instant arrival(Instant noon) {
+      return noon.plusSeconds((long) arrivalStep * WorldTime.STEP_SECONDS);
+    }
+
+    public Instant departure(Instant noon) {
+      return noon.plusSeconds((long) departureStep * WorldTime.STEP_SECONDS);
+    }
+
+    public int staggeredStart(int offset) {
+      int first = Math.max(arrivalStep, WorldTime.NIGHT_STEP);
+      int latest = WorldDay.latestStart(this, 1);
+      return Math.max(first, Math.min(WorldTime.NIGHT_STEP + offset, latest));
+    }
+  }
 }

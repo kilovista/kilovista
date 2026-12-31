@@ -4,9 +4,11 @@
 package com.kilovista.rival.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import com.kilovista.DisposableDatabase;
 import com.kilovista.KilovistaApplication;
 import com.kilovista.engine.RivalMatch;
 import com.kilovista.engine.RivalMatch.Game;
@@ -85,6 +87,8 @@ class RivalIntegrationTest {
 
   private static final String FAILED = "failed";
 
+  private static final int PARTITIONS = 4;
+
   private static final String PORTIONS = "rival.portions";
 
   private static final String RESULTS = "rival.results";
@@ -98,22 +102,17 @@ class RivalIntegrationTest {
           + PLAN
           + "}";
 
-  private final PostgreSQLContainer postgres =
-      new PostgreSQLContainer(
-          DockerImageName.parse(
-                  "postgres:18-alpine@sha256:"
-                      + "77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873")
-              .asCompatibleSubstituteFor("postgres"));
+  private final PostgreSQLContainer postgres = DisposableDatabase.postgres();
 
   /** Testcontainers can run the broker's start script before it has finished copying it. */
   private final KafkaContainer broker =
       new KafkaContainer(
               DockerImageName.parse(
-                      "apache/kafka:4.1.1@sha256:"
-                          + "0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40")
+                      "apache/kafka:4.2.2@sha256:"
+                          + "1213eb3943d551e5ed1fca7a4e109001cee35770b66a02a0c37a8964efe09b69")
                   .asCompatibleSubstituteFor("apache/kafka"))
           .withEnv("KAFKA_HEAP_OPTS", "-Xms128m -Xmx256m")
-          .withEnv("KAFKA_NUM_PARTITIONS", Integer.toString(RivalMessaging.PARTITIONS))
+          .withEnv("KAFKA_NUM_PARTITIONS", Integer.toString(PARTITIONS))
           .withStartupAttempts(3);
 
   private final List<Process> workers = new ArrayList<>();
@@ -177,16 +176,14 @@ class RivalIntegrationTest {
   }
 
   private Process worker() throws Exception {
-    var jar =
-        Path.of(
-            "../worker/build/libs/worker-" + System.getProperty("rival.worker.version") + ".jar");
+    var jar = System.getProperty("rival.worker.jar");
     var log = root.resolve("worker-" + workers.size());
     var process =
         new ProcessBuilder(
                 "java",
                 "-Xmx256m",
                 "-jar",
-                jar.toString(),
+                jar,
                 "--spring.profiles.active=" + profile,
                 "--management.opentelemetry.tracing.export.otlp.endpoint=" + otlp + "/v1/traces",
                 "--management.otlp.metrics.export.url=" + otlp + "/v1/metrics",
@@ -337,7 +334,8 @@ class RivalIntegrationTest {
     var malformed = envelope(first);
     malformed.putArray("slices").addNull();
     runs.receive(malformed.toString(), false);
-    runs.receive(envelope(first).put("id", "invalid").toString(), true);
+    assertFalse(runs.receive(envelope(first).put("id", "invalid").toString(), true));
+    assertFalse(runs.receive(envelope(first).put("id", "1-1-1-1-1").toString(), true));
     runs.receive(envelope(first).putNull("portion").toString(), true);
     runs.receive("{", false);
     assertEquals(initial, runs.get(id));
@@ -411,6 +409,19 @@ class RivalIntegrationTest {
     }
     var id = submit("missing-host");
     assertEquals("queued", runs.get(id).status());
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "SELECT count(*) FROM event_publication WHERE serialized_event::json->>'id'=?",
+            Integer.class,
+            id.toString()),
+        "Unresolved DNS must retain the round dispatch");
+    jdbc.update("UPDATE rival_run SET touched=now()-interval '3 minutes' WHERE run_id=?", id);
+    runs.recover();
+    assertEquals(
+        0,
+        jdbc.queryForObject("SELECT attempt FROM rival_run WHERE run_id=?", Integer.class, id),
+        "Do not reissue an unacknowledged publication");
     runs.cancel(id);
     app.getBean(RivalMessaging.class).resend();
     app.close();
@@ -426,7 +437,7 @@ class RivalIntegrationTest {
       id = submit("offline");
       assertEquals("queued", runs.get(id).status());
       assertEquals(
-          runs.get(id).total(),
+          1,
           jdbc.queryForObject(
               "SELECT count(*) FROM event_publication WHERE serialized_event::json->>'id'=?",
               Integer.class,
@@ -460,7 +471,7 @@ class RivalIntegrationTest {
   @Test
   @Order(2)
   @SuppressWarnings("unchecked")
-  void stalePortionIsSkippedUntilReissued() throws Exception {
+  void delayedPortionStillProducesAResult() throws Exception {
     var config = Map.<String, Object>of("bootstrap.servers", broker.getBootstrapServers());
     try (var admin = Admin.create(config);
         var probe =
@@ -490,9 +501,8 @@ class RivalIntegrationTest {
                     .get(partition);
             return committed != null && committed.offset() > offset.offset();
           });
-      assertEquals(before, probe.endOffsets(partitions), "Expired work emitted no result");
-      send(PORTIONS, Objects.requireNonNull(task));
-      await(() -> !before.equals(probe.endOffsets(partitions)));
+      Assertions.assertNotEquals(
+          before, probe.endOffsets(partitions), "A delayed portion is still valid");
     }
   }
 
@@ -567,7 +577,7 @@ class RivalIntegrationTest {
     kafka.setProducerInterceptor(poison);
     var id = submit("poison");
     await(() -> FAILED.equals(runs.get(id).status()));
-    assertEquals("Portion failed after three attempts", runs.get(id).failure());
+    assertEquals("Portion processing failed", runs.get(id).failure());
     var healthy = submit("healthy");
     check(healthy);
     terminalResponses(id, healthy);
@@ -580,7 +590,7 @@ class RivalIntegrationTest {
     var contract = new ContractResponses(mvc);
     var failure = status(contract, failed);
     assertEquals(FAILED, failure.required("status").asString());
-    assertEquals("Portion failed after three attempts", failure.required("failure").asString());
+    assertEquals("Portion processing failed", failure.required("failure").asString());
     for (var id : List.of(healthy, winner)) {
       var result = status(contract, id);
       assertEquals("completed", result.required("status").asString());
@@ -689,7 +699,7 @@ class RivalIntegrationTest {
     var id = submit("missing");
     var round = collect(consumer, runs.get(id), null);
     var tasks = round.tasks();
-    int partitions = RivalMessaging.PARTITIONS;
+    int partitions = PARTITIONS;
     assertTrue(tasks.size() >= partitions, "At least one portion per partition");
     for (int i = 0; i < partitions; i++) {
       int count = Collections.frequency(round.partitions().values(), i);

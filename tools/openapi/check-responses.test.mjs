@@ -12,5 +12,6 @@ test('strict response validation follows references and rejects drift', () => {
   assert.throws(() => checkBody(schema, { code: error.code }, 'missing'), /required/);
   assert.throws(() => checkBody(schema, { ...error, extra: 1 }, 'extra'), /additional/);
   assert.throws(() => checkBody(schema, { ...error, season: 1 }, 'type'), /string/);
+  assert.throws(() => checkBody(schema, { ...error, season: 'TYPO' }, 'enum'), /allowed values/);
   assert.throws(() => checkBody({ ...schema, typo: true }, error, 'typo'), /unknown keyword/);
 });

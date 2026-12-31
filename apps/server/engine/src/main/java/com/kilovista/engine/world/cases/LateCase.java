@@ -88,6 +88,7 @@ public final class LateCase {
       double supplied,
       double morning,
       double margin,
+      int marginStep,
       double peak,
       int step,
       double cost) {
@@ -96,7 +97,12 @@ public final class LateCase {
     }
   }
 
-  public record Result(int hour, int level, List<Night> nights, double saving) {
+  public record Result(
+      int hour, int level, List<Night> nights, double saving, Conditions conditions) {
+    public Result {
+      nights = List.copyOf(nights);
+    }
+
     public long red() {
       return nights.stream().filter(n -> !n.ready()).count();
     }
@@ -160,7 +166,7 @@ public final class LateCase {
         .map(
             level -> {
               var nights = run(hour, level, days, c);
-              return new Result(hour, level, nights, cost - total(nights, c));
+              return new Result(hour, level, nights, cost - total(nights, c), c);
             })
         .toList();
   }
@@ -186,7 +192,7 @@ public final class LateCase {
 
   static List<Frame> replay(Result result) {
     var night = result.worst();
-    var visit = new Visit(night.initial(), night.evening(), BASE);
+    var visit = new Visit(night.initial(), night.evening(), result.conditions());
     var frames = new ArrayList<Frame>();
     visit.simulate(
         night.number(), Math.floorMod(result.hour() - 12, 24) * 4, result.level(), frames::add);
@@ -250,11 +256,26 @@ public final class LateCase {
           step = i;
         }
       }
-      double margin = Math.min(atCall - callEnergy, battery - 10 * conditions.trip());
+      double callMargin = atCall - callEnergy;
+      double morningMargin = battery - 10 * conditions.trip();
+      boolean atDeparture = evening.call() < WorldTime.STEPS && callMargin <= morningMargin;
+      double margin = atDeparture ? callMargin : morningMargin;
+      int marginStep = atDeparture ? evening.call() : WorldTime.DAY_STEP;
       // Household purchases cancel. All discharge is daytime and all charging is overnight.
       double cost = publicKwh * 4 + grid * conditions.rate(48) - supplied * conditions.rate(20);
       return new Night(
-          number, evening, initial, publicKwh, atCall, grid, supplied, battery, margin, peak, step,
+          number,
+          evening,
+          initial,
+          publicKwh,
+          atCall,
+          grid,
+          supplied,
+          battery,
+          margin,
+          marginStep,
+          peak,
+          step,
           cost);
     }
 

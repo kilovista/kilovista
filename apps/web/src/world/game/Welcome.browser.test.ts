@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // @vitest-environment node
-import axe from 'axe-core';
+import { assertAccessible } from '../../integration/accessibility';
 import type { Browser } from 'playwright-core';
 import { beforeAll, afterAll, describe, test, expect } from 'vitest';
 import { launchBrowser, webUrl, withPage } from '../../integration/browser';
@@ -102,14 +102,7 @@ describe.runIf(webUrl)('Riverside welcome', () => {
       );
       await page.goto(webUrl!);
       await page.locator('.welcome').waitFor();
-      await page.addScriptTag({ content: axe.source });
-      const violations = await page.evaluate(async () => {
-        const results = await (
-          window as Window & typeof globalThis & { axe: typeof axe }
-        ).axe.run();
-        return results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]);
-      });
-      expect(violations).toEqual([]);
+      await assertAccessible(page);
       await page.locator('.welcome footer button').click();
       const plan = page.locator('.game-panel[data-phase=plan]');
       await plan.waitFor();

@@ -27,15 +27,18 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --web.enable-otlp-receiver
+      - --storage.tsdb.retention.time=24h
+      - --storage.tsdb.retention.size=48MB
     tmpfs: ["/prometheus:size=64m,mode=1777"]
 
   # Grafana needs no password, so it gets a database user that only reads what the dashboard shows.
   grafana-access:
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     depends_on:
       server: {condition: service_healthy}
     environment:
-      PGPASSWORD: kilovista-local
+      PGPASSWORD: ${KILOVISTA_DB_PASSWORD:-kilovista-local}
+      KILOVISTA_GRAFANA_DB_PASSWORD: ${KILOVISTA_GRAFANA_DB_PASSWORD:-grafana-local}
     command: [psql, -h, database, -U, kilovista, -v, ON_ERROR_STOP=1, -f, /grafana-access.sql]
     volumes: ["./observability/grafana-access.sql:/grafana-access.sql:ro"]
     # The image declares a data volume that this container does not need.
@@ -46,6 +49,11 @@ services:
     depends_on:
       grafana-access: {condition: service_completed_successfully}
     environment:
+      KILOVISTA_GRAFANA_DB_PASSWORD: ${KILOVISTA_GRAFANA_DB_PASSWORD:-grafana-local}
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/dashboards/rival.json
       GF_ANALYTICS_REPORTING_ENABLED: "false"

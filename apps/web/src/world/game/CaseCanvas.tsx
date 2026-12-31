@@ -30,6 +30,7 @@ export function CaseCanvas({ icon, camera, children }: Props) {
       <div
         className="world-canvas"
         data-covered={!status.ready || status.contextLost}
+        data-context-lost={status.contextLost}
         aria-hidden="true"
       >
         <Canvas

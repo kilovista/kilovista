@@ -5,6 +5,7 @@ package com.kilovista.engine.pv;
 
 import java.time.Instant;
 
+/** Wind speed is already resolved at the height used for the module heat-loss profile. */
 public record PvWeatherSample(
     Instant instant,
     double dniWPerM2,

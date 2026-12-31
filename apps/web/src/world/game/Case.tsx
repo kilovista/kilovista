@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CaseReplay } from '../../api/client';
 import { CaseHeader } from './CaseHeader';
@@ -163,12 +163,13 @@ function Playback({ game, copy }: Panel) {
     from: clock(data.startStep, true),
     to: clock(data.endStep, true),
   };
+  const progress = useRef<HTMLProgressElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
   useDisplay((position) => {
-    const bar = document.querySelector('.case-progress progress') as HTMLProgressElement | null;
+    const bar = progress.current;
     if (bar) {
       bar.value = position - data.startStep;
-      const thumb = bar.nextElementSibling as HTMLElement;
-      thumb.style.setProperty('--position', (100 * bar.value) / length + '%');
+      thumb.current?.style.setProperty('--position', (100 * bar.value) / length + '%');
     }
   });
   return (
@@ -179,8 +180,8 @@ function Playback({ game, copy }: Panel) {
         <span>{copy.status}</span>
       </h2>
       <div className="case-progress">
-        <progress max={length} value={frame} aria-labelledby="case-title" />
-        <span style={{ left: 'var(--position,' + (100 * frame) / length + '%)' }} />
+        <progress ref={progress} max={length} value={frame} aria-labelledby="case-title" />
+        <span ref={thumb} style={{ left: 'var(--position,' + (100 * frame) / length + '%)' }} />
       </div>
       <div className="case-rate">
         {from}

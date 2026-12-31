@@ -4,6 +4,7 @@
 package com.kilovista.engine.world.district;
 
 import com.kilovista.engine.world.Campaign;
+import com.kilovista.engine.world.PowerSeries;
 import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldDay;
 import com.kilovista.engine.world.WorldEstate;
@@ -144,19 +145,25 @@ final class CampaignPhysics {
 
   record Balance(double a, double b, double sub) {}
 
-  @SuppressWarnings("ArrayRecordComponent")
   record Day(
-      Load[] a,
-      Load[] b,
-      Load[] sub,
-      double[] solarA,
-      double[] solarB,
+      List<Load> a,
+      List<Load> b,
+      List<Load> sub,
+      PowerSeries solarA,
+      PowerSeries solarB,
       List<WorldDistrictRun.BlockStep> connections,
       long carsReady,
       int carsTotal,
       double block,
       boolean ready,
       double bill) {
+    Day {
+      a = List.copyOf(a);
+      b = List.copyOf(b);
+      sub = List.copyOf(sub);
+      connections = List.copyOf(connections);
+    }
+
     static Day from(WorldDistrictRun run) {
       int size = run.steps().size();
       var a = new Load[size];
@@ -174,11 +181,11 @@ final class CampaignPhysics {
       }
       int cars = run.estateA().cars().size() + run.estateB().cars().size() + run.blockCars().size();
       return new Day(
-          a,
-          b,
-          sub,
-          solarA,
-          solarB,
+          List.of(a),
+          List.of(b),
+          List.of(sub),
+          new PowerSeries(solarA),
+          new PowerSeries(solarB),
           run.steps().stream().map(WorldDistrictRun.Step::block).toList(),
           run.carsReady(),
           cars,
@@ -194,16 +201,17 @@ final class CampaignPhysics {
     double peak(int owned, Dispatch plan) {
       double peak = block;
 
-      for (int i = 0; i < a.length; i++) {
-        double left = plan.left().delta()[i];
-        double right = plan.right().delta()[i];
-        peak = Math.max(peak, a[i].relative(left, ratingA(owned), REVERSE_LIMIT));
-        peak = Math.max(peak, b[i].relative(right, ratingB(owned), REVERSE_LIMIT));
+      for (int i = 0; i < a.size(); i++) {
+        double left = plan.left().delta().at(i);
+        double right = plan.right().delta().at(i);
+        peak = Math.max(peak, a.get(i).relative(left, ratingA(owned), REVERSE_LIMIT));
+        peak = Math.max(peak, b.get(i).relative(right, ratingB(owned), REVERSE_LIMIT));
         peak =
             Math.max(
                 peak,
-                sub[i].relative(
-                    left + right + plan.sub().watts()[i], WorldDistrict.SUBSTATION_KVA, 1));
+                sub.get(i)
+                    .relative(
+                        left + right + plan.sub().watts().at(i), WorldDistrict.SUBSTATION_KVA, 1));
       }
       return peak;
     }
@@ -226,27 +234,45 @@ final class CampaignPhysics {
     double needed = Math.max(0, load.target(-limitVa) - net);
     // Keep cancellation in the inverse VA calculation from leaving a one-ulp overload.
     double bound = Math.min(depth * solarW, -net);
-    return Math.min(bound, needed + 4 * Math.ulp(limitVa));
+    double cut = Math.min(bound, needed + 4 * Math.ulp(limitVa));
+    if (cut == bound || withinLimit(load, batteryW + cut, limitVa)) {
+      return cut;
+    }
+    // With a high reactive component, the inverse can be ill-conditioned. Verify the
+    // actual addition order used for scoring and keep the feasible end of the bracket.
+    for (int i = 0; i < 54; i++) {
+      double middle = (cut + bound) / 2;
+      if (withinLimit(load, batteryW + middle, limitVa)) {
+        bound = middle;
+      } else {
+        cut = middle;
+      }
+    }
+    return bound;
   }
 
-  @SuppressWarnings("ArrayRecordComponent")
-  record SiteFlow(Run battery, double[] delta, double curtailedKwh, double lostSolar) {
-    static SiteFlow dispatch(Run run, Load[] loads, double[] solar, double depth, double limitVa) {
+  private static boolean withinLimit(Load load, double delta, double limitVa) {
+    return WorldPower.transformerVa(load.watts() + delta, load.base()) <= limitVa;
+  }
+
+  record SiteFlow(Run battery, PowerSeries delta, double curtailedKwh, double lostSolar) {
+    static SiteFlow dispatch(
+        Run run, List<Load> loads, PowerSeries solar, double depth, double limitVa) {
       if (depth == 0) {
         return new SiteFlow(run, run.watts(), 0, 0);
       }
-      var delta = run.watts().clone();
+      var delta = run.watts().toArray();
       double curtailed = 0;
       double lost = 0;
-      for (int i = 0; i < loads.length; i++) {
-        double cut = trim(loads[i], delta[i], solar[i], depth, limitVa);
+      for (int i = 0; i < loads.size(); i++) {
+        double cut = trim(loads.get(i), delta[i], solar.at(i), depth, limitVa);
         if (cut > 0) {
           curtailed += cut * CommunityBattery.HOURS / 1000;
           lost -= WorldRun.meterCost(-cut, WorldTime.ratePerKwh(i));
           delta[i] += cut;
         }
       }
-      return new SiteFlow(run, delta, curtailed, lost);
+      return new SiteFlow(run, new PowerSeries(delta), curtailed, lost);
     }
   }
 
@@ -299,13 +325,13 @@ final class CampaignPhysics {
           local.limitB());
     }
 
-    static Load[] upstream(Day day, SiteFlow left, SiteFlow right) {
-      var loads = new Load[day.sub().length];
+    static List<Load> upstream(Day day, SiteFlow left, SiteFlow right) {
+      var loads = new Load[day.sub().size()];
       for (int i = 0; i < loads.length; i++) {
-        var load = day.sub()[i];
-        loads[i] = new Load(load.watts() + left.delta()[i] + right.delta()[i], load.base());
+        var load = day.sub().get(i);
+        loads[i] = new Load(load.watts() + left.delta().at(i) + right.delta().at(i), load.base());
       }
-      return loads;
+      return List.of(loads);
     }
 
     Dispatch apply(Day day) {
@@ -313,18 +339,18 @@ final class CampaignPhysics {
     }
 
     private Run follow(
-        Plan plan, Load[] loads, String site, @Nullable Map<String, List<Integer>> charge) {
+        Plan plan, List<Load> loads, String site, @Nullable Map<String, List<Integer>> charge) {
       if (charge == null) {
         return battery.follow(plan, loads);
       }
-      var trace = new ArrayList<Integer>(loads.length);
+      var trace = new ArrayList<Integer>(loads.size());
       var run = battery.follow(plan, loads, trace);
       charge.put(site, List.copyOf(trace));
       return run;
     }
 
     Dispatch apply(Day day, @Nullable Map<String, List<Integer>> charge) {
-      var off = new Run(new double[day.a().length], 0);
+      var off = new Run(new PowerSeries(new double[day.a().size()]), 0);
       var left =
           SiteFlow.dispatch(
               a.map(p -> follow(p, day.a(), "A", charge)).orElse(off),

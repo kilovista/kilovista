@@ -16,7 +16,8 @@ import {
   api,
   type Source,
 } from './year-replay';
-import { years, saveYear, writeYears, type Year } from './year-store';
+import { years, saveYear, renameYear, removeYear, type Year } from './year-store';
+import { writeYears } from './year-store.test-support';
 
 afterEach(() => {
   localStorage.clear();
@@ -49,9 +50,35 @@ test('only an improvement replaces the plan, retaining the name', () => {
   saveYear({ ...trial(860), seed: 123 }, name);
   expect(years()).toHaveLength(2);
 });
-test('unreadable storage and invalid siblings leave valid years intact', () => {
-  localStorage.setItem('kilovista.years', '{');
+test.each(['{', 'null', '{}'])('keeps an unreadable archive intact (%s)', (stored) => {
+  localStorage.setItem('kilovista.years', stored);
   expect(years()).toEqual([]);
+  expect(saveYear(trial(811), name)).toBe(false);
+  expect(localStorage.getItem('kilovista.years')).toBe(stored);
+});
+test('editing this rules version preserves other versions, including a matching seed', () => {
+  saveYear(trial(811), name);
+  const y = years()[0]!;
+  const hidden = [{ ...y, version: '2', extra: { unknown: true } }, null, { version: '0' }];
+  writeYears([y, ...hidden]);
+  expect(saveYear(trial(812), name)).toBe(true);
+  expect(years()).toHaveLength(1);
+  expect(renameYear(y, 'New name')).toBe(true);
+  expect(years()[0]).toMatchObject({ name: 'New name', safe: 812 });
+  expect(removeYear(y)).toBe(true);
+  expect(years()).toEqual([]);
+  expect(JSON.parse(localStorage.getItem('kilovista.years')!)).toEqual(hidden);
+});
+test('a failed read cannot turn an edit into an empty library', () => {
+  saveYear(trial(840), name);
+  const original = years();
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => {
+    throw Error();
+  });
+  expect(saveYear({ ...trial(890), seed: 123 }, name)).toBe(false);
+  expect(years()).toEqual(original);
+});
+test('invalid siblings leave valid years intact', () => {
   saveYear(trial(811), name);
   const y = years()[0]!;
   const bad = [

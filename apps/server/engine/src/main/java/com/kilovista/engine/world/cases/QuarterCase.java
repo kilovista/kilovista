@@ -35,6 +35,12 @@ public final class QuarterCase {
 
   private static final int VANS = 3;
 
+  private static final int MAX_TARIFF_SCALE = 18;
+
+  private static double energyDifference(double difference, double target) {
+    return Math.abs(difference) <= 2 * Math.ulp(target) ? 0 : difference;
+  }
+
   private static final int HEAT_UP = 60;
 
   private QuarterCase() {}
@@ -61,16 +67,22 @@ public final class QuarterCase {
   }
 
   public record Night(List<Step> steps, double needKwh) {
+    public Night {
+      steps = List.copyOf(steps);
+    }
+
     public Step peak() {
       return steps.stream().max(Comparator.comparingDouble(Step::gridKw)).orElseThrow();
     }
 
     public double unmetKwh() {
-      return Math.max(0, needKwh - steps.stream().mapToDouble(s -> s.stored(s.chargingKw())).sum());
+      double stored = steps.stream().mapToDouble(s -> s.stored(s.chargingKw())).sum();
+      return Math.max(0, energyDifference(needKwh - stored, needKwh));
     }
 
     public double marginKwh() {
-      return steps.stream().mapToDouble(s -> s.stored(s.availableKw())).sum() - needKwh;
+      double capacity = steps.stream().mapToDouble(s -> s.stored(s.availableKw())).sum();
+      return energyDifference(capacity - needKwh, needKwh);
     }
 
     double cost(Conditions c) {
@@ -92,8 +104,12 @@ public final class QuarterCase {
       return energy + power;
     }
 
+    public Step peak() {
+      return monthlyPeak(ordinary, busy);
+    }
+
     public boolean bread() {
-      return busy.peak().gridKw() <= orderKw;
+      return peak().gridKw() <= orderKw;
     }
 
     public boolean vans() {
@@ -117,12 +133,18 @@ public final class QuarterCase {
     return HOURS.stream().flatMap(h -> ORDERS.stream().map(p -> simulate(h, p, c))).toList();
   }
 
+  private static Step monthlyPeak(Night ordinary, Night busy) {
+    var normal = ordinary.peak();
+    var large = busy.peak();
+    return normal.gridKw() >= large.gridKw() ? normal : large;
+  }
+
   private static Result simulate(int hour, int order, Conditions c) {
     var ordinary = night(hour, order, false, c);
     var busy = night(hour, order, true, c);
     double energy = 29 * ordinary.cost(c) + busy.cost(c);
     double demand = demand(ordinary, busy, c.power());
-    double excess = Math.max(0, busy.peak().gridKw() - order);
+    double excess = Math.max(0, monthlyPeak(ordinary, busy).gridKw() - order);
     return new Result(
         hour,
         order,
@@ -146,7 +168,7 @@ public final class QuarterCase {
           Math.min(available, remaining / (HOURS_PER_STEP * WorldPower.CHARGER_EFFICIENCY));
       var step = new Step(i, load, available, charging);
       steps.add(step);
-      remaining = Math.max(0, remaining - step.stored(charging));
+      remaining = Math.max(0, energyDifference(remaining - step.stored(charging), need));
     }
     return new Night(List.copyOf(steps), need);
   }
@@ -173,6 +195,13 @@ public final class QuarterCase {
     return i < 68 ? 25.5 : 17;
   }
 
+  private static BigDecimal tariffValue(double input) {
+    var amount = BigDecimal.valueOf(input);
+    return amount.scale() <= MAX_TARIFF_SCALE
+        ? amount
+        : amount.setScale(MAX_TARIFF_SCALE, RoundingMode.HALF_EVEN);
+  }
+
   private static double demand(Night ordinary, Night busy, double scale) {
     var start = LocalDate.of(2026, 11, 1).atTime(12, 0).atZone(WorldTime.ZONE).toInstant();
     var cursor = start;
@@ -180,17 +209,18 @@ public final class QuarterCase {
     for (int d = 1; d <= 30; d++) {
       for (var step : (d == 30 ? busy : ordinary).steps()) {
         var end = cursor.plusSeconds(60L * WorldTime.STEP_MINUTES);
-        var wh = BigDecimal.valueOf(step.gridKw() * HOURS_PER_STEP * 1000);
+        var wh = tariffValue(step.gridKw() * HOURS_PER_STEP * 1000);
         intervals.add(new GridEnergyInterval(cursor, end, wh, BigDecimal.ZERO));
         cursor = end;
       }
     }
     var period = new DemandBillingPeriod(start, cursor);
-    var definition =
-        new DemandChargeDefinition(
-            "XXX", BigDecimal.valueOf(25 * scale), 900, start, List.of(period));
+    var rate = tariffValue(scale).multiply(BigDecimal.valueOf(25));
+    var definition = new DemandChargeDefinition("XXX", rate, 900, start, List.of(period));
     return DemandTariffEvaluator.evaluate(
-            definition, new TariffRounding(2, 6, RoundingMode.HALF_EVEN), intervals)
+            definition,
+            new TariffRounding(Math.max(2, rate.scale()), 6, RoundingMode.HALF_EVEN),
+            intervals)
         .calculatedCharge()
         .doubleValue();
   }

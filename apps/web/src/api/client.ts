@@ -367,7 +367,14 @@ export type RivalAnswer = {
 
 export type CampaignWeather = { version: '1'; temperatureC: Array<number>; sun: Array<number> };
 
-export type RivalError = { code: 'campaign-rival-invalid'; season: string };
+export type RivalError = {
+  code: 'campaign-rival-invalid';
+  season: 'GAME' | 'KEY' | 'SEED' | 'AUTUMN' | 'WINTER' | 'SPRING' | 'SUMMER' | 'FINALE';
+};
+
+export type RivalNotFound = { code: 'campaign-rival-not-found' };
+
+export type RivalInvalidId = { code: 'campaign-rival-id-invalid' };
 
 export type RivalChange = { item: string; enabled: boolean; when: string };
 
@@ -385,6 +392,7 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     public readonly body: unknown,
+    public readonly retryAfter: string | null = null,
   ) {
     super(`Kilovista API returned HTTP ${status}`);
   }
@@ -404,7 +412,7 @@ async function requestResponse(transport: typeof fetch, url: string, init: Reque
     } catch {
       body = text;
     }
-    throw new ApiError(response.status, body);
+    throw new ApiError(response.status, body, response.headers.get('Retry-After'));
   }
   return response;
 }
@@ -418,11 +426,18 @@ async function* streamSse<T>(
   const reader = await openSse(transport, url, lastEventId, signal);
   const decoder = new TextDecoder();
   let buffer = '';
+  let afterCr = false;
   try {
     while (true) {
       const chunk = await reader.read();
-      buffer += decoder.decode(chunk.value, { stream: !chunk.done });
-      buffer = buffer.replaceAll('\r\n', '\n');
+      let text = decoder.decode(chunk.value, { stream: !chunk.done });
+      if (text) {
+        if (afterCr && text.startsWith('\n')) {
+          text = text.slice(1);
+        }
+        afterCr = text.endsWith('\r');
+        buffer += text.replaceAll(/\r\n?/g, '\n');
+      }
       let boundary = buffer.indexOf('\n\n');
       while (boundary >= 0) {
         const frame = parseSseFrame<T>(buffer.slice(0, boundary));
@@ -451,7 +466,7 @@ async function openSse(
   const headers = lastEventId ? { 'Last-Event-ID': lastEventId } : undefined;
   const response = await transport(url, { headers, signal });
   if (!response.ok) {
-    throw new ApiError(response.status, await response.text());
+    throw new ApiError(response.status, await response.text(), response.headers.get('Retry-After'));
   }
   if (!response.body) {
     throw new Error('Progress response has no body');
@@ -459,32 +474,52 @@ async function openSse(
   return response.body.getReader();
 }
 
+function sseField(line: string) {
+  const colon = line.indexOf(':');
+  if (colon < 0) {
+    return { field: line, value: '' };
+  }
+  const raw = line.slice(colon + 1);
+  return { field: line.slice(0, colon), value: raw.startsWith(' ') ? raw.slice(1) : raw };
+}
+
 function parseSseFrame<T>(frame: string): SseEvent<T> | null {
-  const fields = frame.split('\n');
-  const id = fields.find((line) => line.startsWith('id: '))?.slice(4);
-  const event = fields.find((line) => line.startsWith('event: '))?.slice(7);
-  const data = fields
-    .filter((line) => line.startsWith('data: '))
-    .map((line) => line.slice(6))
-    .join('\n');
-  return id && event && data ? { id, event, data: JSON.parse(data) as T } : null;
+  let id = '';
+  let event = '';
+  const data: string[] = [];
+  for (const line of frame.split('\n')) {
+    const { field, value } = sseField(line);
+    if (field === 'data') {
+      data.push(value);
+    }
+    if (field === 'event') {
+      event = value;
+    }
+    if (field === 'id' && !value.includes('\0')) {
+      id = value;
+    }
+  }
+  // Kilovista progress events carry their own run-scoped id and event type.
+  const json = data.join('\n');
+  return id && event && json ? { id, event, data: JSON.parse(json) as T } : null;
 }
 
 export function createKilovistaClient(baseUrl: string, transport: typeof fetch = fetch) {
   return {
-    listCases() {
+    listCases(signal?: AbortSignal) {
       return requestJson<Array<string>>(transport, new URL(`/api/v1/cases`, baseUrl).toString(), {
         method: 'GET',
+        signal,
       });
     },
-    getCase(id: string) {
+    getCase(id: string, signal?: AbortSignal) {
       return requestJson<CaseReplay>(
         transport,
         new URL(`/api/v1/cases/${encodeURIComponent(id)}`, baseUrl).toString(),
-        { method: 'GET' },
+        { method: 'GET', signal },
       );
     },
-    submitRival(input: RivalRequest, idempotencyKey: string) {
+    submitRival(input: RivalRequest, idempotencyKey: string, signal?: AbortSignal) {
       return requestJson<RivalAccepted>(
         transport,
         new URL(`/api/v1/campaign/rivals`, baseUrl).toString(),
@@ -492,21 +527,29 @@ export function createKilovistaClient(baseUrl: string, transport: typeof fetch =
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
           body: JSON.stringify(input),
+          signal,
         },
       );
     },
-    getRival(id: string) {
+    getRival(id: string, signal?: AbortSignal) {
       return requestJson<RivalStatus>(
         transport,
         new URL(`/api/v1/campaign/rivals/${encodeURIComponent(id)}`, baseUrl).toString(),
-        { method: 'GET' },
+        { method: 'GET', signal },
       );
     },
-    cancelRival(id: string) {
+    cancelRivalLegacy(id: string, signal?: AbortSignal) {
       return requestJson<RivalStatus>(
         transport,
         new URL(`/api/v1/campaign/rivals/${encodeURIComponent(id)}`, baseUrl).toString(),
-        { method: 'DELETE' },
+        { method: 'DELETE', signal },
+      );
+    },
+    cancelRival(id: string, signal?: AbortSignal) {
+      return requestJson<RivalStatus>(
+        transport,
+        new URL(`/api/v1/campaign/rivals/${encodeURIComponent(id)}/cancel`, baseUrl).toString(),
+        { method: 'POST', signal },
       );
     },
     streamRivalProgress(id: string, lastEventId?: string, signal?: AbortSignal) {
@@ -517,35 +560,45 @@ export function createKilovistaClient(baseUrl: string, transport: typeof fetch =
         signal,
       );
     },
-    getCampaignTutorial() {
+    getCampaignTutorial(signal?: AbortSignal) {
       return requestJson<CampaignTutorial>(
         transport,
         new URL(`/api/v1/campaign/tutorial`, baseUrl).toString(),
-        { method: 'GET' },
+        { method: 'GET', signal },
       );
     },
-    getCampaignRules() {
+    getCampaignRules(signal?: AbortSignal) {
       return requestJson<CampaignRules>(
         transport,
         new URL(`/api/v1/campaign/rules`, baseUrl).toString(),
-        { method: 'GET' },
+        { method: 'GET', signal },
       );
     },
-    getCampaignPlan(plan: string) {
+    getCampaignPlan(plan: string, signal?: AbortSignal) {
       return requestJson<CampaignPlan>(
         transport,
         new URL(`/api/v1/campaign/plans/${encodeURIComponent(plan)}`, baseUrl).toString(),
-        { method: 'GET' },
+        { method: 'GET', signal },
       );
     },
-    getWorldDay(selection: string) {
+    getWorldDay(selection: string, signal?: AbortSignal) {
       return requestJson<WorldDay>(
         transport,
         new URL(`/api/v1/world/days/${encodeURIComponent(selection)}`, baseUrl).toString(),
-        { method: 'GET' },
+        { method: 'GET', signal },
       );
     },
-    getCampaignFinale(plan: string, seed: number) {
+    getCampaignFinaleForecast(plan: string, signal?: AbortSignal) {
+      return requestJson<Array<FinaleForecast>>(
+        transport,
+        new URL(
+          `/api/v1/campaign/finales/${encodeURIComponent(plan)}/forecast`,
+          baseUrl,
+        ).toString(),
+        { method: 'GET', signal },
+      );
+    },
+    getCampaignFinale(plan: string, seed: number, signal?: AbortSignal) {
       return requestJson<FinaleSummary>(
         transport,
         new URL(
@@ -553,10 +606,10 @@ export function createKilovistaClient(baseUrl: string, transport: typeof fetch =
             `?seed=${encodeURIComponent(seed)}`,
           baseUrl,
         ).toString(),
-        { method: 'GET' },
+        { method: 'GET', signal },
       );
     },
-    getCampaignFinaleDay(plan: string, number: number, seed: number) {
+    getCampaignFinaleDay(plan: string, number: number, seed: number, signal?: AbortSignal) {
       return requestJson<FinaleDay>(
         transport,
         new URL(
@@ -564,27 +617,27 @@ export function createKilovistaClient(baseUrl: string, transport: typeof fetch =
             `?seed=${encodeURIComponent(seed)}`,
           baseUrl,
         ).toString(),
-        { method: 'GET' },
+        { method: 'GET', signal },
       );
     },
-    getRivalAvailability() {
+    getRivalAvailability(signal?: AbortSignal) {
       return requestJson<{ available: boolean }>(
         transport,
         new URL(`/api/v1/campaign/rivals/availability`, baseUrl).toString(),
-        { method: 'GET' },
+        { method: 'GET', signal },
       );
     },
-    getCampaignWeather(seed: number) {
+    getCampaignWeather(seed: number, signal?: AbortSignal) {
       return requestJson<CampaignWeather>(
         transport,
         new URL(
           `/api/v1/campaign/weather` + `?seed=${encodeURIComponent(seed)}`,
           baseUrl,
         ).toString(),
-        { method: 'GET' },
+        { method: 'GET', signal },
       );
     },
-    getRivalAdvice(input: RivalRequest) {
+    getRivalAdvice(input: RivalRequest, signal?: AbortSignal) {
       return requestJson<RivalAdvice>(
         transport,
         new URL(`/api/v1/campaign/rivals/advice`, baseUrl).toString(),
@@ -592,6 +645,7 @@ export function createKilovistaClient(baseUrl: string, transport: typeof fetch =
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
+          signal,
         },
       );
     },

@@ -10,20 +10,44 @@ the web server, so the host needs neither.
 
 ## Start the published images
 
-This works in any folder. It downloads the images for amd64 or arm64 from
-GitHub Packages.
+The following commands track the current Compose file and moving image tags.
+Use an empty folder. Inspect the downloaded file before you start the images.
+Use [a verified release](#verify-a-release) to keep one specific build.
 
 ```shell
-curl -fsSL https://raw.githubusercontent.com/kilovista/kilovista/main/compose.yaml | docker compose -f - up --pull always --wait
+curl -fsSLo kilovista.yaml https://raw.githubusercontent.com/kilovista/kilovista/main/compose.yaml
+docker compose -f kilovista.yaml config --images
+docker compose -f kilovista.yaml up --pull always --wait
 ```
 
 Open <http://127.0.0.1:4183>. Choose a case, a year or **Free play** on Start.
 To use another port, run `export KILOVISTA_WEB_PORT=8000` first. Only this
 computer can reach the port.
 
-Run the same command again to update the game. Without a clone, add
-`-p kilovista` to the other commands on this page, as in
-`docker compose -p kilovista logs --tail 100`.
+Repeat the download and start commands to update the game. Outside a clone,
+pass `-f kilovista.yaml` to subsequent commands, as in
+`docker compose -f kilovista.yaml logs --tail 100`.
+
+## Verify a release
+
+Use this path for [releases](https://github.com/kilovista/kilovista/releases)
+that include `compose.yaml`. Earlier releases may lack this asset. In a new
+directory, set `TAG` to the chosen tag. With the GitHub CLI signed in,
+download the file and verify its provenance before running Compose.
+
+```shell
+set -e
+repo=kilovista/kilovista
+gh release download "${TAG:?Set TAG to the release tag}" --repo "$repo" --pattern compose.yaml
+gh attestation verify compose.yaml --repo "$repo" --source-ref "refs/tags/$TAG" \
+  --signer-workflow "$repo/.github/workflows/release.yml"
+docker compose -f compose.yaml --profile rival config --images
+docker compose -f compose.yaml up --wait
+```
+
+The file pins every image by digest. To verify an individual Kilovista image
+use `gh attestation verify "oci://$IMAGE" --repo "$repo" --source-ref "refs/tags/$TAG"`
+with its full image name and digest from the list.
 
 ## Build from source
 
@@ -69,7 +93,11 @@ Open [Grafana](http://127.0.0.1:3000/d/rival?kiosk) after a few seconds. Reload 
 the newest traced run from the past hour. Expand a worker span to see its
 round, portion and wait in milliseconds. Set `KILOVISTA_GRAFANA_PORT` before
 starting to change the port. Grafana opens without a password, so keep it on
-loopback. Its database user can only read run IDs, start times and trace IDs.
+loopback. It allows anonymous viewing, disables basic login and skips creation
+of the initial administrator. Its [database user](local-data.md#database-credentials)
+can only read run IDs, start times and trace IDs. Tempo and Prometheus retain
+up to a day of data by policy. Compaction is asynchronous. Prometheus also
+limits stored blocks to 48 MB.
 
 Stop the stack with the same files. This discards traces and metrics.
 Saved games remain in PostgreSQL, so a recent run may point to a missing
@@ -78,6 +106,20 @@ trace after a restart. Submit another game to get a fresh trace.
 ```shell
 docker compose -f compose.yaml -f compose.override.yaml -f compose.telemetry.yaml --profile rival down
 ```
+
+## Local trust boundary
+
+The stack is intended for one player on a trusted computer. The web and API
+ports accept loopback host names. The Java server binds to loopback outside
+Compose. In a container it listens on the internal network. HTTP requests
+start local traces. The worker receives the context created by the server.
+
+Keep the development database port, plaintext Kafka listeners and anonymous
+dashboard private. Run IDs and idempotency keys identify work. They do not
+authenticate players. A shared installation needs authenticated users, run
+ownership checks, per-user quotas, protected telemetry, separate database
+credentials and authenticated, encrypted broker connections with topic ACLs.
+Changing the bind address alone would expose other players' data.
 
 ## Check a startup failure
 

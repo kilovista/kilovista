@@ -3,6 +3,8 @@
 
 package com.kilovista.result.internal;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -16,8 +18,13 @@ final class RunRetentionScheduler implements ApplicationRunner, Ordered {
 
   private final RunRetentionService retention;
 
-  RunRetentionScheduler(RunRetentionService retention) {
+  private final MeterRegistry metrics;
+  private final AtomicLong lastSuccess = new AtomicLong();
+
+  RunRetentionScheduler(RunRetentionService retention, MeterRegistry metrics) {
     this.retention = retention;
+    this.metrics = metrics;
+    metrics.gauge("run.retention.last.success.seconds", lastSuccess);
   }
 
   @Override
@@ -27,7 +34,7 @@ final class RunRetentionScheduler implements ApplicationRunner, Ordered {
 
   @Override
   public void run(ApplicationArguments arguments) {
-    retention.removeExpired();
+    apply();
   }
 
   @Scheduled(
@@ -36,8 +43,11 @@ final class RunRetentionScheduler implements ApplicationRunner, Ordered {
   @SuppressWarnings("PMD.AvoidCatchingGenericException")
   void apply() {
     try {
-      retention.removeExpired();
+      int deleted = retention.removeExpired();
+      metrics.counter("run.retention.deleted").increment(deleted);
+      lastSuccess.set(metrics.config().clock().wallTime() / 1000);
     } catch (RuntimeException exception) {
+      metrics.counter("run.retention.failures").increment();
       if (LOGGER.isErrorEnabled()) {
         LOGGER.error("Run retention failed", exception);
       }

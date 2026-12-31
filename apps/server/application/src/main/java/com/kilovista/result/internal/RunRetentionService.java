@@ -5,8 +5,6 @@ package com.kilovista.result.internal;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,14 +35,11 @@ final class RunRetentionService {
     Instant settledBefore = now.minus(properties.minAge());
     int runs = 0;
 
-    List<UUID> batch;
+    int batch;
     do {
-      batch = repository.expiredRuns(keptAfter, settledBefore, properties.maxRuns(), BATCH);
-      for (UUID runId : batch) {
-        repository.delete(runId);
-        runs++;
-      }
-    } while (batch.size() == BATCH);
+      batch = repository.deleteExpired(keptAfter, settledBefore, properties.maxRuns(), BATCH);
+      runs += batch;
+    } while (batch == BATCH);
     if (runs > 0 && LOGGER.isInfoEnabled()) {
       LOGGER.info("Retention removed {} runs", runs);
     }

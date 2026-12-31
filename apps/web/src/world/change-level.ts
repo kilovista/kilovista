@@ -1,33 +1,72 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { address, readView, type View } from './world-view';
 import { flushSync } from 'react-dom';
 
-// Keep the outgoing frame until the replacement canvas is ready or its context fails.
-function changeLevel(update: () => void) {
+// Only wait for a live WebGL canvas. The fallback is ready on the first DOM commit.
+function ready(signal: AbortSignal) {
+  const canvas = document.querySelector<HTMLElement>(
+    '.world-canvas[data-covered="true"]:not([data-context-lost="true"])',
+  );
+  if (!canvas || signal.aborted) {
+    return;
+  }
+  return new Promise<void>((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (
+        !canvas.isConnected ||
+        canvas.dataset.covered !== 'true' ||
+        canvas.dataset.contextLost === 'true'
+      ) {
+        done();
+      }
+    });
+    function done() {
+      observer.disconnect();
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    }
+    const timer = setTimeout(done, 150);
+    signal.addEventListener('abort', done, { once: true });
+    observer.observe(canvas, {
+      attributes: true,
+      attributeFilter: ['data-covered', 'data-context-lost'],
+    });
+  });
+}
+
+export function changeLevel(update: () => void) {
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     update();
     return;
   }
-  document.startViewTransition(async () => {
-    flushSync(update);
-    const deadline = performance.now() + 1200;
-    while (
-      document.querySelector('.world-canvas[data-covered="true"]') &&
-      performance.now() < deadline
-    ) {
-      await new Promise((resolve) => setTimeout(resolve, 16));
+  const controller = new AbortController();
+  const transition = document.startViewTransition(async () => {
+    if (!controller.signal.aborted) {
+      flushSync(update);
+      await ready(controller.signal);
     }
   });
+  // Skipping a transition rejects ready even when the update itself succeeded.
+  void transition.ready.catch(() => undefined);
+  return () => {
+    controller.abort();
+    transition.skipTransition();
+  };
 }
 
 export function useWorldHistory(view: View, setView: (next: View) => void) {
+  const pending = useRef<ReturnType<typeof changeLevel>>(undefined);
+  useEffect(() => () => pending.current?.(), []);
   const show = useCallback(
     (next: View) => {
+      pending.current?.();
+      pending.current = undefined;
       if (view.estate !== next.estate || view.block !== next.block) {
-        changeLevel(() => setView(next));
+        pending.current = changeLevel(() => setView(next));
       } else {
         setView(next);
       }

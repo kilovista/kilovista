@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { caseId } from './case-id';
 import { getPreferences } from '../../i18n/preferences';
 import type { CaseChoice, CaseReplay } from '../../api/client';
 import type { resources } from '../../i18n/resources';
@@ -9,14 +10,14 @@ import type { Session } from './use-case';
 
 type Fix = readonly [number, -1 | 0 | 1, keyof typeof resources.en.world.outcome];
 const fixes: Record<string, Record<string, Fix[]>> = {
-  'eight-cars': {
+  [caseId.cars]: {
     overload: [[0, 0, 'limit']],
     shared: [[0, 0, 'slack']],
     priority: [[0, 0, 'slack']],
     late: [[1, -1, 'earlier']],
     expensive: [[1, 1, 'later']],
   },
-  'before-the-frost': {
+  [caseId.frost]: {
     cold: [
       [0, 1, 'more'],
       [1, -1, 'on'],
@@ -24,12 +25,12 @@ const fixes: Record<string, Record<string, Fix[]>> = {
     hot: [[0, -1, 'less']],
     overload: [[1, 1, 'below']],
   },
-  'east-west-roof': {
+  [caseId.roof]: {
     export: [[1, -1, 'remove']],
     generation: [[1, 1, 'add']],
     evening: [[0, 0, 'turn']],
   },
-  'dearest-quarter-hour': {
+  [caseId.bakery]: {
     overload: [[1, 1, 'raise']],
     route: [[0, -1, 'earlier']],
     budget: [
@@ -37,7 +38,7 @@ const fixes: Record<string, Record<string, Fix[]>> = {
       [0, 1, 'later'],
     ],
   },
-  'nurse-on-call': {
+  [caseId.nurse]: {
     shortfall: [[1, 1, 'keep']],
     overload: [[0, 1, 'later']],
     savings: [
@@ -83,7 +84,7 @@ export function hint(data: Pick<CaseReplay, 'id' | 'choices' | 'goals'>, choice:
     return;
   }
   const reason =
-    data.id === 'eight-cars' && severalShort(choice, data.goals[1]!.limit) ? 'late' : cause.key;
+    data.id === caseId.cars && severalShort(choice, data.goals[1]!.limit) ? 'late' : cause.key;
   for (const [setting, way, key] of fixes[data.id]?.[reason] ?? []) {
     const position = choice.positions[setting]!;
     const sides = wins.map((c) => Math.sign(c.positions[setting]! - position));

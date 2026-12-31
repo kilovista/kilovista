@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { gameEntry, pushStage } from '../../navigation/game-history';
 import type { Archive, Launch } from './Years';
 import { resumeRun } from './use-rival';
 import { useFinale } from './use-finale';
@@ -8,6 +9,7 @@ import { useForecastClock } from './use-forecast-clock';
 import { useEffectEvent, useCallback, useEffect, useState } from 'react';
 import { matchesCampaign, useSession } from './use-session';
 import { eveningStep } from '../world-clock';
+import { useReadScope } from './use-read-scope';
 import { useTutorial } from './use-tutorial';
 import { failure, loadCampaign, planKey } from '../world-campaign';
 import type { Action, Game } from './world-game';
@@ -24,13 +26,15 @@ type Session = {
   source: Awaited<ReturnType<typeof loadCampaign>>;
 };
 
-async function prepareCampaign() {
-  const ui = await import('./WorldGame');
-  const future = await import('./Finale');
-  const library = await import('./Years');
-  const source = await loadCampaign();
+async function prepareCampaign(signal: AbortSignal) {
+  const [ui, future, library, source] = await Promise.all([
+    import('./WorldGame'),
+    import('./Finale'),
+    import('./Years'),
+    loadCampaign(signal),
+  ]);
   const { rules, read } = source;
-  const plan = await read(planKey(ui.initial(rules)));
+  const plan = await read(planKey(ui.initial(rules)), signal);
   return { ui, future, library, source, plan };
 }
 
@@ -67,55 +71,78 @@ export function useGame(
     });
   }, []);
   useEffect(() => {
-    if (!session || session.game.error || session.ui.ready(session.game)) {
+    if (!visible || !session || session.game.error || session.ui.ready(session.game)) {
       return;
     }
+    const controller = new AbortController();
+    const { signal } = controller;
     const { game, source } = session;
     function settle(change: Partial<Game>) {
+      if (signal.aborted) {
+        return;
+      }
       set((old) => (old?.game === game ? { ...old, game: { ...game, ...change } } : old));
     }
-    void source.read(planKey(game.selection)).then(
+    void source.read(planKey(game.selection), signal).then(
       (plan) => settle({ plan }),
       (error: unknown) => settle({ error: failure(error) }),
     );
-  }, [session]);
-  const advise = useEffectEvent(() => {
+    return () => controller.abort();
+  }, [session, visible]);
+  const advise = useEffectEvent((signal: AbortSignal) => {
     if (!session || session.game.phase !== 'result') {
       return;
     }
     const { game, source, ui } = session;
-    void ui.seasonAdvice(game, source.read).then((advice) => {
-      set((old) => {
-        if (!old) {
-          return old;
+    void ui
+      .seasonAdvice(game, (key) => source.read(key, signal))
+      .then((advice) => {
+        if (signal.aborted) {
+          return;
         }
-        const current = old.game;
-        const sameResult = current.phase === 'result' && current.selection === game.selection;
-        const followingPlan =
-          current.phase === 'plan' && current.history.at(-1)?.selection === game.selection;
-        return sameResult || followingPlan
-          ? { ...old, game: { ...current, advice: advice ?? null } }
-          : old;
+        set((old) => {
+          if (!old) {
+            return old;
+          }
+          const current = old.game;
+          const sameResult = current.phase === 'result' && current.selection === game.selection;
+          const followingPlan =
+            current.phase === 'plan' && current.history.at(-1)?.selection === game.selection;
+          return sameResult || followingPlan
+            ? { ...old, game: { ...current, advice: advice ?? null } }
+            : old;
+        });
       });
-    });
   });
+  // A hint for a finished season can still arrive during planning for the next one.
+  const result =
+    session?.game.phase === 'result'
+      ? session.game.selection
+      : session?.game.history.at(-1)?.selection;
   useEffect(() => {
-    advise();
-  }, [session?.game.phase, session?.game.selection]);
-  const lesson = useTutorial();
+    if (!visible || !result) {
+      return;
+    }
+    const controller = new AbortController();
+    advise(controller.signal);
+    return () => controller.abort();
+  }, [result, visible]);
+  const lesson = useTutorial(visible);
+  const beginRead = useReadScope();
   const finale = useFinale((hint) => send('again', hint), entry, version);
   type Campaign = Awaited<ReturnType<typeof prepareCampaign>>;
   async function load(open: (campaign: Campaign) => void, onError: (error: unknown) => void) {
+    const signal = beginRead();
     const origin = location.href;
     const request = generation.current;
     statusTo('loading');
     try {
-      const campaign = await prepareCampaign();
-      if (origin === location.href && generation.current === request) {
+      const campaign = await prepareCampaign(signal);
+      if (!signal.aborted && origin === location.href && generation.current === request) {
         open(campaign);
       }
     } catch (error) {
-      if (request === generation.current) {
+      if (!signal.aborted && request === generation.current) {
         onError(error);
       }
     }
@@ -183,22 +210,13 @@ export function useGame(
         finale.start(trial);
         if (trial) {
           if (mode === 'rival') {
-            for (const stage of ['plan', 'result']) {
-              history.pushState(
-                {
-                  ...history.state,
-                  stage,
-                  attempt: stage === 'result' ? { ...trial, stored: true } : undefined,
-                  depth: (history.state.depth ?? 0) + 1,
-                },
-                '',
-              );
-            }
+            pushStage('plan');
+            pushStage('result', { attempt: { ...trial, stored: true } });
             finale.rival.challenge(game, trial);
           } else if (mode === 'day') {
-            history.replaceState({ ...history.state, stage: 'day', depth: 0, watched: trial }, '');
+            history.replaceState({ ...gameEntry(), stage: 'day', depth: 0, watched: trial }, '');
           } else {
-            history.pushState({ ...history.state, stage: 'plan', depth: 1 }, '');
+            pushStage('plan');
           }
         }
       };

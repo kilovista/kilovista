@@ -4,24 +4,12 @@
 import type { FinaleSummary, FinaleDay, FinaleCause, FinaleRules } from '../../api/client';
 import type { RivalAnswer, RivalPlan, RivalStatus } from '../../api/client';
 import type { Item } from '../world-campaign';
+import { order, seasons } from './campaign-input';
 import { balance, sites, type Game, type groups } from './world-game';
 
 export type Upgrade = FinaleSummary['owned'][number];
 export type Choice = Upgrade | 'full' | 'spread';
-export const order: Upgrade[] = [
-  'CA',
-  'CB',
-  'BA',
-  'BB',
-  'BS',
-  'TA',
-  'TB',
-  'IA',
-  'IB',
-  'TS',
-  'WA',
-  'WB',
-];
+export { order, seasons };
 export type Tab = keyof typeof groups;
 export type Trial = {
   version: string;
@@ -180,7 +168,6 @@ export function returnPurchases(s: Trial): Trial {
     last: s.last && { ...s.last, marked: false },
   });
 }
-export const seasons = ['AUTUMN', 'WINTER', 'SPRING', 'SUMMER'] as const;
 type Effect = { code: Upgrade; delta?: number };
 export function zeroCount(rows: Trial['effects']) {
   return rows?.filter(({ delta }) => delta === 0).length ?? 0;

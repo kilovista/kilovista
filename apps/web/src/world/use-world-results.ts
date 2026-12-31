@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { savedWorld, type Scenario, type District, type WorldSource } from './world-preview';
 import type { View } from './world-view';
 
-type Pair = { result: District; baseline: District };
+export type Pair = { result: District; baseline: District };
 
 function comparison(request: Scenario): Scenario {
   return { ...request, timers: 'SYNCHRONISED' };
@@ -16,8 +16,8 @@ function savedPair(request: Scenario): Pair | undefined {
   if (!result) {
     return undefined;
   }
-  const baseline = request.timers === 'SYNCHRONISED' ? result : savedWorld(comparison(request))!;
-  return { result, baseline };
+  const baseline = request.timers === 'SYNCHRONISED' ? result : savedWorld(comparison(request));
+  return baseline && { result, baseline };
 }
 
 async function loadPair(source: WorldSource, request: Scenario, signal: AbortSignal) {
@@ -28,7 +28,7 @@ async function loadPair(source: WorldSource, request: Scenario, signal: AbortSig
   return { result, baseline };
 }
 
-export function useWorldResults(source: WorldSource, view: View) {
+export function useWorldResults(source: WorldSource, view: View, previous?: Pair) {
   const { nightShare, timers, batteryShare } = view;
   const [attempt, retry] = useState(0);
   const selection = useMemo(() => {
@@ -45,9 +45,6 @@ export function useWorldResults(source: WorldSource, view: View) {
   }, [nightShare, timers, batteryShare, attempt]);
   const [last, setLast] = useState<{ selection: typeof selection; pair: Pair }>();
   const [failed, setFailed] = useState<typeof selection>();
-  if (selection.saved && last?.selection !== selection) {
-    setLast({ selection, pair: selection.saved });
-  }
   useEffect(() => {
     const { request, saved } = selection;
     if (saved) {
@@ -78,7 +75,8 @@ export function useWorldResults(source: WorldSource, view: View) {
     };
   }, [selection, source]);
 
-  const pair = selection.saved ?? last?.pair ?? selection.nearest;
+  const resolved = last?.selection === selection ? last.pair : previous;
+  const pair = selection.saved ?? resolved ?? selection.nearest;
   return {
     ...pair,
     pending: !selection.saved && last?.selection !== selection && failed !== selection,

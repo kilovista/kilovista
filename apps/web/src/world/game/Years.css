@@ -26,12 +26,30 @@
   gap: 0.7em;
   font-size: var(--kv-type-subtitle);
   overflow: auto;
+  container-type: inline-size;
 }
 .game-stage .years h2 {
-  font-size: var(--kv-type-brand);
+  text-wrap: balance;
+  font-size: var(--kv-type-body);
   line-height: 1.15;
   display: block;
   overflow-wrap: anywhere;
+}
+
+@container (width >= 18rem) {
+  .game-stage .years h2 {
+    font-size: var(--kv-type-subtitle);
+  }
+}
+@container (width >= 24rem) {
+  .game-stage .years h2 {
+    font-size: var(--kv-type-title);
+  }
+}
+@container (width >= 31rem) {
+  .game-stage .years h2 {
+    font-size: var(--kv-type-brand);
+  }
 }
 .game-stage .years .game-entry {
   min-height: 4em;
@@ -237,7 +255,6 @@
     font-size: var(--kv-type-body);
     padding: 0.85em;
   }
-  .game-stage .years h2,
   .year-card strong {
     font-size: var(--kv-type-title);
   }
@@ -305,8 +322,10 @@
   outline: 2px solid var(--kv-focus);
 }
 @media (width >= 1200px) {
-  .game-stage .years h2 {
-    font-size: var(--kv-type-reading);
+  @container (width >= 41rem) {
+    .game-stage .years h2 {
+      font-size: var(--kv-type-reading);
+    }
   }
   .year-card button {
     gap: 1.2em;
@@ -508,8 +527,20 @@
     padding-block: 0.8em;
     gap: 0.45em;
   }
-  .game-stage .years h2 {
-    font-size: var(--kv-type-brand);
+  @container (24rem <= width < 29rem) {
+    .game-stage .years h2 {
+      font-size: var(--kv-type-subtitle);
+    }
+  }
+  @container (29rem <= width < 36rem) {
+    .game-stage .years h2 {
+      font-size: var(--kv-type-title);
+    }
+  }
+  @container (width >= 36rem) {
+    .game-stage .years h2 {
+      font-size: var(--kv-type-brand);
+    }
   }
   .game-stage .years .game-entry {
     min-height: 3.2em;

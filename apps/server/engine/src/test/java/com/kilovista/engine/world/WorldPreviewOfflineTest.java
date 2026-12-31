@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -93,6 +95,26 @@ class WorldPreviewOfflineTest {
         assertEquals(Math.round(power.pvW()), pv.get(id).get(step).longValue(), "Solar power");
       }
     }
+  }
+
+  @Test
+  void regenerationPreservesFilePermissions(@TempDir Path directory) throws IOException {
+    var file = "profile.json";
+    var output = Files.writeString(directory.resolve(file), "old");
+    var posix =
+        Files.getFileStore(directory).supportsFileAttributeView(PosixFileAttributeView.class);
+    var permissions = PosixFilePermissions.fromString("rw-r-----");
+    if (posix) {
+      Files.setPosixFilePermissions(output, permissions);
+    }
+    ProfileJson.write(new String[] {directory.toString()}, file, "new");
+    assertAll(
+        () -> assertEquals("new", Files.readString(output), "Replaced bundle"),
+        () -> {
+          if (posix) {
+            assertEquals(permissions, Files.getPosixFilePermissions(output), "Existing access");
+          }
+        });
   }
 
   @Test

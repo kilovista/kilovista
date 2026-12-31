@@ -9,7 +9,7 @@ public record WorldBattery(double startWh, double powerW) {
 
   private static final double LIMIT_W = 2500;
 
-  private static final double EFFICIENCY = Math.sqrt(0.9);
+  private static final double EFFICIENCY = StrictMath.sqrt(0.9);
 
   static final double INITIAL_WH = CAPACITY_WH * 0.2;
 

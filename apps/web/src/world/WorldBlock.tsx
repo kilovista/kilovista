@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { useRef } from 'react';
 import { useLiveNumbers } from '../ui/LiveNumber';
 import { useDisplay, interpolate } from './display-clock';
 import { useTranslation } from 'react-i18next';
@@ -104,11 +105,20 @@ export function BlockPanel({ reading }: { reading: Reading }) {
   const { t, labels, kw } = useBlockLabels();
 
   const parts = [...reading.systems, { key: 'apartments', watts: reading.flats } as const];
+  const bar = useRef<HTMLDivElement>(null);
+  const { next, nextFlats } = reading;
+  const values = [next.pvW, next.heatPumpW, next.chargingW, nextFlats];
   useDisplay((position) => {
-    const { next, nextFlats } = reading;
-    const values = [next.pvW, next.heatPumpW, next.chargingW, nextFlats];
-    document.querySelectorAll<HTMLElement>('.block-bar span').forEach((el, i) => {
-      el.style.flexGrow = String(interpolate(parts[i]!.watts, values[i]!, position - reading.step));
+    const children = bar.current?.children;
+    if (!children) {
+      return;
+    }
+    parts.forEach(({ watts }, index) => {
+      const part = children[index];
+      const next = values[index];
+      if (part instanceof HTMLElement && next !== undefined) {
+        part.style.flexGrow = String(interpolate(watts, next, position - reading.step));
+      }
     });
   });
   const goals = [
@@ -127,7 +137,7 @@ export function BlockPanel({ reading }: { reading: Reading }) {
       <strong className="block-demand" data-tone={loadingTone(reading.ratio)}>
         {kw(reading.demand)}
       </strong>
-      <div className="block-bar" aria-hidden="true">
+      <div ref={bar} className="block-bar" aria-hidden="true">
         {parts.map(({ key, watts }) => (
           <span key={key} data-system={key} style={{ flexGrow: watts }} />
         ))}

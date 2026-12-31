@@ -3,7 +3,7 @@
 
 // @vitest-environment node
 import { rowBounds } from './car-bounds.test-support';
-import axe from 'axe-core';
+import { assertAccessible } from '../../integration/accessibility';
 import type { Browser, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { errorsOf, launchBrowser, playback, webUrl, withPage } from '../../integration/browser';
@@ -11,15 +11,6 @@ import { initialize } from '../../integration/consistency-support';
 import roof from '../../i18n/locales/en/roof.json';
 import en from '../../i18n/locales/en/world.json';
 import pl from '../../i18n/locales/pl/world.json';
-
-async function accessibility(page: Page) {
-  await page.addScriptTag({ content: axe.source });
-  const violations = await page.evaluate(async () => {
-    const result = await (window as Window & typeof globalThis & { axe: typeof axe }).axe.run();
-    return result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]);
-  });
-  expect(violations).toEqual([]);
-}
 
 async function checkBill(page: Page) {
   const row = page.locator('.outcome-row').last();
@@ -122,7 +113,7 @@ describe.runIf(webUrl)('Resident cases', () => {
             expect(await slider.getAttribute('aria-valuetext')).toBe('22:00');
             await clearTags(page);
             await capture('plan');
-            await accessibility(page);
+            await assertAccessible(page);
             await page.clock.install();
             await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
             const action = page.locator('.case-panel .game-entry');
@@ -167,7 +158,7 @@ describe.runIf(webUrl)('Resident cases', () => {
             await capture('won');
             await checkBill(page);
             await page.clock.resume();
-            await accessibility(page);
+            await assertAccessible(page);
             await page.locator('.outcome-ways > div button:last-child').press('Enter');
             await pin.waitFor();
             await page.reload();
@@ -526,7 +517,7 @@ describe.runIf(webUrl)('Resident cases', () => {
             );
             expect(fits).toBe(true);
             expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-            await accessibility(page);
+            await assertAccessible(page);
             await run();
             await page.locator('.settings-trigger').press('Enter');
             await page.locator('.settings-list button[lang][aria-pressed=false]').press('Enter');
@@ -540,7 +531,7 @@ describe.runIf(webUrl)('Resident cases', () => {
             expect(await page.locator('.outcome-row[data-state=no]').innerText()).toContain(
               language === 'en' ? '2,46' : '2.46',
             );
-            await accessibility(page);
+            await assertAccessible(page);
             await run();
             await key('Tab');
             await key('ArrowRight');
@@ -558,7 +549,7 @@ describe.runIf(webUrl)('Resident cases', () => {
             await key('Enter');
             await page.getByText(other.cases.frost.why).waitFor();
             expect(await action.innerText()).toContain(other.cases.title);
-            await accessibility(page);
+            await assertAccessible(page);
             await run();
             await page.getByRole('slider').waitFor();
             expect(page.url()).toBe(root + '?case=eight-cars');
@@ -676,7 +667,7 @@ describe.runIf(webUrl)('Resident cases', () => {
             expect(await radios.nth(1).isChecked()).toBe(true);
             expect(await radios.nth(6).isChecked()).toBe(true);
             await capture('plan-south-14-' + width);
-            await accessibility(page);
+            await assertAccessible(page);
             const flow = page.locator('.roof-flow');
             const initial = (await flow.boundingBox())!.width;
             expect(await flow.innerText()).toContain(
@@ -762,7 +753,7 @@ async function retryRoof(
   await page.locator('.outcome-verdict').waitFor();
   expect(await page.locator('.outcome-cause').innerText()).toContain('13:00');
   expect(await flow.innerText()).toBe(language === 'en' ? '46.2 / 30 kW' : '46,2 / 30 kW');
-  await accessibility(page);
+  await assertAccessible(page);
   if (desktop) {
     await capture('lost-south-22');
   }
@@ -782,7 +773,7 @@ async function retryRoof(
   await key('Enter');
   await page.locator('.outcome-verdict').waitFor();
   expect(await page.locator('.outcome-row[data-state=ok]').count()).toBe(3);
-  await accessibility(page);
+  await assertAccessible(page);
   if (desktop) {
     await capture('won-west-14');
   }

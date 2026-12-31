@@ -43,6 +43,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - run: pnpm audit --audit-level high
 
   integration:
     runs-on: ubuntu-latest
@@ -61,8 +62,13 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:8080/actuator/health/readiness
           curl --fail --silent --show-error http://127.0.0.1:4183/healthz
           curl --fail --silent --show-error --output /dev/null http://127.0.0.1:4183/
+      - name: Check Host handling on both ports
+        env:
+          KILOVISTA_API_BASE_URL: http://127.0.0.1:8080
+        run: node tools/release/check-stack.mjs
       - name: Verify the rival API
         env:
+          VITE_KILOVISTA_WEB_URL: http://127.0.0.1:4183
           VITE_KILOVISTA_API_BASE_URL: http://127.0.0.1:8080
         run: pnpm --filter @kilovista/web test integration.test.ts
       - name: Play the product in Chrome
@@ -72,6 +78,19 @@ jobs:
           VITE_KILOVISTA_PLAYBACK: skip
         # One file at a time, so the browsers do not compete for the stack's simulations.
         run: pnpm --filter @kilovista/web test browser.test.ts --no-file-parallelism
+      - name: Check application images for fixable high and critical vulnerabilities
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trivy"
+          for service in server worker web; do
+            image=$(docker compose --profile rival images -q "$service")
+            docker image save -o "$RUNNER_TEMP/app.tar" "$image"
+            docker run --rm --user "$(id -u):$(id -g)" --cap-drop=ALL --read-only --tmpfs /tmp \
+              -v "$RUNNER_TEMP/trivy:/cache" -v "$RUNNER_TEMP/app.tar:/app.tar:ro" \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --input /app.tar --cache-dir /cache --scanners vuln --no-progress \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+          done
       - name: Stop the application
         if: always()
         run: docker compose --profile rival down --volumes

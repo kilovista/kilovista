@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import type { CampaignRules, RivalPlan, RivalRequest } from '../../api/client';
-import { equipment, rivalPlan, order, type Trial } from './finale-state';
+import type { CampaignRules, RivalRequest } from '../../api/client';
+import { validYearPlans } from './campaign-input';
+import { equipment, rivalPlan, type Trial } from './finale-state';
 
 export type Year = RivalRequest & {
   name: string;
@@ -16,19 +17,6 @@ const version: CampaignRules['version'] = '1';
 const key = 'kilovista.years';
 function integer(n: number, max: number) {
   return Number.isInteger(n) && n >= 0 && n <= max;
-}
-function retains(p: RivalPlan, previous?: RivalPlan) {
-  return !previous || previous.items.every((k) => p.items.includes(k));
-}
-function validPlan(p: RivalPlan, i: number, all: RivalPlan[]) {
-  return (
-    p &&
-    ['half', 'full'].includes(p.night) &&
-    ['sync', 'spread'].includes(p.timers) &&
-    validItems(p, i) &&
-    retains(p, all[i - 1]) &&
-    !(p.items.includes('CA') && p.items.includes('CB') && p.timers === 'spread')
-  );
 }
 function metadata(y: Year) {
   return (
@@ -46,58 +34,91 @@ function valid(y: Year) {
     typeof y.days === 'string' &&
     /^[.A-Q]{1000}$/.test(y.days) &&
     y.safe === y.days.split('.').length - 1 &&
-    Array.isArray(y.seasons) &&
-    y.seasons.length === 4 &&
-    [...y.seasons, y.finale].every(validPlan)
+    validYearPlans(y)
   );
 }
-export function years() {
+function archive(): Year[] | undefined {
   try {
-    const data: Year[] = JSON.parse(localStorage.getItem(key) ?? '[]');
-    if (Array.isArray(data)) {
-      return data.filter(valid).sort((a, b) => b.date.localeCompare(a.date));
-    }
+    const data: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(data) ? data : undefined;
   } catch {
-    /* Storage can be unavailable. */
+    return undefined;
   }
-  return [];
 }
-export function writeYears(rows: Year[]) {
+function current(data: Year[]) {
+  return data.filter(valid).sort((a, b) => b.date.localeCompare(a.date));
+}
+export function years() {
+  return current(archive() ?? []);
+}
+
+// Use one read for every edit. Unknown versions and invalid siblings stay opaque.
+function update(edit: (rows: Year[]) => Year[] | boolean) {
+  const data = archive();
+  if (!data) {
+    return false;
+  }
+  const rows = edit(current(data));
+  if (typeof rows === 'boolean') {
+    return rows;
+  }
   try {
-    localStorage.setItem(key, JSON.stringify(rows));
+    localStorage.setItem(key, JSON.stringify([...rows, ...data.filter((row) => !valid(row))]));
     return true;
   } catch {
     return false;
   }
 }
+export function renameYear(year: Year, value: string) {
+  const name = value.trim() || year.name;
+  if (name === year.name) {
+    return true;
+  }
+  return update((rows) => {
+    const original = rows.find((row) => identity(row) === identity(year));
+    return (
+      !!original &&
+      name.length <= 24 &&
+      rows.map((row) => (row === original ? { ...row, name } : row))
+    );
+  });
+}
+export function removeYear(year: Year) {
+  return update((rows) => rows.filter((row) => identity(row) !== identity(year)));
+}
 export function identity(y: Year) {
   return [
+    y.version,
     y.seed,
     ...y.seasons.map((p) => [p.night, p.timers, ...p.items.toSorted()].join('-')),
   ].join('/');
 }
 export function saveYear(s: Trial, name: ((n: number) => string) | string) {
-  const rows = years();
-  const { safe, days, stars } = s.summary!;
-  const row = {
-    seed: s.seed,
-    seasons: s.seasons,
-    version: s.version,
-    stars: s.stars + stars,
-    safe,
-    days,
-    finale: rivalPlan(equipment(s), s.full, s.spread),
-    name: freeName(rows, name),
-    date: new Date().toISOString(),
-  };
-  const old = rows.find((y) => identity(y) === identity(row));
-  if (old) {
-    if (old.safe >= safe) {
-      return true;
-    }
-    row.name = old.name;
+  if (!s.summary) {
+    return false;
   }
-  return !!valid(row) && writeYears([row, ...rows.filter((y) => y !== old)]);
+  const { safe, days, stars } = s.summary;
+  return update((rows) => {
+    const row = {
+      seed: s.seed,
+      seasons: s.seasons,
+      version: s.version,
+      stars: s.stars + stars,
+      safe,
+      days,
+      finale: rivalPlan(equipment(s), s.full, s.spread),
+      name: freeName(rows, name),
+      date: new Date().toISOString(),
+    };
+    const old = rows.find((y) => identity(y) === identity(row));
+    if (old) {
+      if (old.safe >= safe) {
+        return true;
+      }
+      row.name = old.name;
+    }
+    return !!valid(row) && [row, ...rows.filter((y) => y !== old)];
+  });
 }
 
 function freeName(rows: Year[], name: ((n: number) => string) | string) {
@@ -113,13 +134,6 @@ function freeName(rows: Year[], name: ((n: number) => string) | string) {
     }
   }
   return '';
-}
-function validItems(p: RivalPlan, i: number) {
-  return (
-    Array.isArray(p.items) &&
-    p.items.every((k) => order.slice(0, i === 4 ? 12 : 9).some((v) => v === k)) &&
-    new Set(p.items).size === p.items.length
-  );
 }
 function validLabel(y: Year) {
   return (

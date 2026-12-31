@@ -10,12 +10,12 @@ public final class WorldPower {
 
   private static final double BASE_POWER_FACTOR = .95;
 
-  static final double BASE_VAR_PER_W = Math.tan(Math.acos(BASE_POWER_FACTOR));
+  static final double BASE_VAR_PER_W = StrictMath.tan(StrictMath.acos(BASE_POWER_FACTOR));
 
   private WorldPower() {}
 
   /** Lossless grid with unity power factor for all loads except the base demand. */
   public static double transformerVa(double netW, double baseW) {
-    return Math.hypot(netW, baseW * BASE_VAR_PER_W);
+    return StrictMath.hypot(netW, baseW * BASE_VAR_PER_W);
   }
 }

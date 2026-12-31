@@ -92,11 +92,12 @@ public final class ClearSky {
       return 0;
     }
     int day = SolarPosition.dayOfYear(middle);
-    double zenith = (Math.acos(cosine) * 180) / Math.PI;
+    double zenith = (StrictMath.acos(cosine) * 180) / Math.PI;
     double airMass =
-        Math.exp(-100.0 / 8434.5) / (cosine + 0.50572 * Math.pow(96.07995 - zenith, -1.6364));
-    double beam = Math.pow(0.7, Math.pow(airMass, 0.678));
-    double extraterrestrial = 1353 * (1 + 0.033 * Math.cos((2 * Math.PI * day) / 365));
+        StrictMath.exp(-100.0 / 8434.5)
+            / (cosine + 0.50572 * StrictMath.pow(96.07995 - zenith, -1.6364));
+    double beam = StrictMath.pow(0.7, StrictMath.pow(airMass, 0.678));
+    double extraterrestrial = 1353 * (1 + 0.033 * StrictMath.cos((2 * Math.PI * day) / 365));
     double diffuse = Math.max(0, 0.271 - 0.294 * beam);
     double dni = rounded(extraterrestrial * beam);
     double dhi = rounded(extraterrestrial * cosine * diffuse);

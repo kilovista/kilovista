@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // @vitest-environment node
-import axe from 'axe-core';
+import { assertAccessible } from '../../integration/accessibility';
 import type { Browser, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { errorsOf, launchBrowser, playback, webUrl, withPage } from '../../integration/browser';
@@ -12,14 +12,6 @@ const folder = '../../build/world-nurse/';
 async function shot(page: Page, name: string, fullPage = false) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: folder + name + '.png', fullPage });
-}
-async function audit(page: Page) {
-  await page.addScriptTag({ content: axe.source });
-  const issues = await page.evaluate(async () => {
-    const result = await (window as Window & typeof globalThis & { axe: typeof axe }).axe.run();
-    return result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]);
-  });
-  expect(issues).toEqual([]);
 }
 
 async function checkCalendar(page: Page) {
@@ -94,7 +86,7 @@ async function verdicts(page: Page) {
     await page.locator('.case-progress').waitFor();
     await enter();
     await page.locator('.outcome-verdict').waitFor();
-    await audit(page);
+    await assertAccessible(page);
     await checkCalendar(page);
     await shot(page, name);
     await enter();
@@ -232,7 +224,7 @@ describe.runIf(webUrl)('Nurse on call', () => {
             await tiles(page);
             expect(await radios.nth(0).isChecked()).toBe(true);
             expect(await radios.nth(7).isChecked()).toBe(true);
-            await audit(page);
+            await assertAccessible(page);
             await shot(page, 'plan-' + width);
             const action = page.locator('.case-panel .game-entry');
             await action.press('Enter');
@@ -241,7 +233,7 @@ describe.runIf(webUrl)('Nurse on call', () => {
             }
             await page.locator('.outcome-verdict').waitFor();
             expect(await page.locator('.nurse-battery strong').innerText()).toBe('10 / 15 kWh');
-            await audit(page);
+            await assertAccessible(page);
             await checkCalendar(page);
             await shot(page, 'lost-' + width);
             await action.press('Enter');

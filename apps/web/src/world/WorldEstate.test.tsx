@@ -298,10 +298,12 @@ describe('Riverside estate views', () => {
     fireEvent.click(screen.getByRole('button', { name: /Block C/ }));
     expect(location.search).toBe('?world=district&level=block&night=100&timers=staggered');
     expect(container.querySelector('.kv-breadcrumb')).toHaveTextContent('RiversideBlock C');
+    expect(container.querySelector('#world-heading')).toHaveFocus();
     expect(container.querySelectorAll('.block-band')).toHaveLength(3);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(location.search).toBe('?world=district&night=100&timers=staggered');
     fireEvent.click(screen.getByRole('button', { name: /Estate B/ }));
+    expect(container.querySelector('#world-heading')).toHaveFocus();
     expect(container.querySelectorAll('.detail-stage .game-peaks > div')).toHaveLength(4);
     expect(container.querySelectorAll('.game-ticks span')).toHaveLength(5);
     expect(container.querySelectorAll('.world-map-house')).toHaveLength(60);

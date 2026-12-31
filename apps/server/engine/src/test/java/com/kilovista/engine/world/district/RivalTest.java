@@ -108,7 +108,7 @@ class RivalTest {
         new FinaleStudy.Start(
             "Rival",
             year.owned(),
-            WorldCampaignTable.PRICES.annual() - year.spent(),
+            CampaignRules.PRICES.annual() - year.spent(),
             0,
             year.stars(),
             year);

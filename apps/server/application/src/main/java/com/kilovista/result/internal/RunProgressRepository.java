@@ -5,12 +5,11 @@ package com.kilovista.result.internal;
 
 import com.kilovista.result.api.JobResults.Snapshot;
 import com.kilovista.result.api.RunStatus;
-import java.sql.Array;
-import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 
 /** Persists progress snapshots in the lifecycle writer's transaction. */
 public final class RunProgressRepository {
@@ -26,9 +25,12 @@ public final class RunProgressRepository {
     this.jdbc = jdbc;
   }
 
-  @Nullable String status(UUID id) {
+  @Nullable RunStatus status(UUID id) {
     return jdbc
-        .query("SELECT status FROM run_record WHERE run_id=?", (row, index) -> row.getString(1), id)
+        .query(
+            "SELECT status FROM run_record WHERE run_id=?",
+            (row, index) -> RunStatus.fromDatabase(row.getString(1)),
+            id)
         .stream()
         .findFirst()
         .orElse(null);
@@ -37,8 +39,8 @@ public final class RunProgressRepository {
   void append(UUID runId, Snapshot snapshot, int completed, int total) {
     // The writer holds the run lock. Only committed snapshots count, even if a legacy
     // reset reserved an ID at the end of the sequence without writing an event.
-    int inserted =
-        jdbc.update(
+    Long eventId =
+        jdbc.queryForObject(
             """
             WITH next_event AS (
                 UPDATE run_record r SET progress_last_event_id = (
@@ -49,18 +51,26 @@ public final class RunProgressRepository {
                 RETURNING run_id, progress_last_event_id, status
             )
             INSERT INTO run_progress_event (
-                run_id, event_id, status, completed_units, total_units, rival_snapshot)
-            SELECT run_id, progress_last_event_id, status, ?, ?, ? FROM next_event
+                run_id, event_id, status, completed_units, total_units,
+                round, plans_start, plans_left, best_safe, best_days)
+            SELECT run_id, progress_last_event_id, status, ?, ?, ?, ?, ?, ?, ?
+            FROM next_event RETURNING event_id
             """,
+            Long.class,
             runId,
             completed,
             total,
-            parameters(snapshot));
-    if (inserted != ONE_ROW) {
+            snapshot.round(),
+            snapshot.plansStart(),
+            snapshot.plansLeft(),
+            snapshot.bestSafe(),
+            snapshot.bestDays());
+    if (eventId == null) {
       throw new IllegalStateException("Run progress snapshot was not persisted");
     }
-    pruneActiveRun(runId);
-    pruneExpiredTerminalEvents();
+    if (eventId > ACTIVE_RETENTION) {
+      pruneActiveRun(runId);
+    }
   }
 
   /** Keeps the latest 1,000 stored snapshots while a run is queued or running. */
@@ -97,7 +107,7 @@ public final class RunProgressRepository {
             """,
             (row, index) ->
                 new CursorState(
-                    row.getString("status"),
+                    RunStatus.fromDatabase(row.getString("status")),
                     row.getLong("progress_last_event_id"),
                     row.getObject("oldest_event_id", Long.class),
                     row.getLong("latest_event_id"),
@@ -110,38 +120,27 @@ public final class RunProgressRepository {
   }
 
   public record CursorState(
-      String status,
+      RunStatus status,
       long lastReservedEventId,
       @Nullable Long oldestEventId,
       long latestEventId,
       boolean present) {}
 
   /** Removes terminal history only after its full 24-hour retention period. */
+  @Scheduled(fixedDelayString = "PT1M")
   public int pruneExpiredTerminalEvents() {
     return jdbc.update(
         """
-        DELETE FROM run_progress_event p
-        USING run_record r
-        WHERE p.run_id = r.run_id
-            AND r.status IN ('completed', 'failed', 'cancelled')
-            AND r.terminal_at < transaction_timestamp() - make_interval(hours => ?)
+        WITH expired AS (
+            SELECT p.run_id, p.event_id FROM run_record r JOIN run_progress_event p USING(run_id)
+            WHERE r.terminal_at < transaction_timestamp() - make_interval(hours => ?)
+            ORDER BY r.terminal_at, r.run_id, p.event_id LIMIT 5000
+            FOR UPDATE OF p SKIP LOCKED
+        )
+        DELETE FROM run_progress_event p USING expired
+        WHERE p.run_id = expired.run_id AND p.event_id = expired.event_id
         """,
         TERMINAL_RETENTION_HOURS);
-  }
-
-  private static int[] parameters(Snapshot snapshot) {
-    return new int[] {
-      snapshot.round(),
-      snapshot.plansStart(),
-      snapshot.plansLeft(),
-      snapshot.bestSafe(),
-      snapshot.bestDays()
-    };
-  }
-
-  private static Snapshot parameters(Array snapshot) throws SQLException {
-    var v = (Integer[]) snapshot.getArray();
-    return new Snapshot(v[0], v[1], v[2], v[3], v[4]);
   }
 
   public List<RunProgressEvent> findAfter(UUID runId, long eventId, int limit) {
@@ -150,7 +149,8 @@ public final class RunProgressRepository {
     }
     return jdbc.query(
         """
-        SELECT event_id, status, completed_units, total_units, rival_snapshot
+        SELECT event_id, status, completed_units, total_units,
+            round, plans_start, plans_left, best_safe, best_days
         FROM run_progress_event
         WHERE run_id = ? AND event_id > ?
         ORDER BY event_id LIMIT ?
@@ -162,7 +162,12 @@ public final class RunProgressRepository {
                 RunStatus.fromDatabase(row.getString("status")),
                 row.getLong("completed_units"),
                 row.getLong("total_units"),
-                parameters(row.getArray("rival_snapshot"))),
+                new Snapshot(
+                    row.getInt("round"),
+                    row.getInt("plans_start"),
+                    row.getInt("plans_left"),
+                    row.getInt("best_safe"),
+                    row.getInt("best_days"))),
         runId,
         eventId,
         limit);

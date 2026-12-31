@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { caseId } from './case-id';
 import { lazy, type ReactNode } from 'react';
 import { UiIcon, type UiIconName } from '../../ui/UiIcon';
 import { useLiveNumbers } from '../../ui/LiveNumber';
@@ -318,7 +319,7 @@ function roof(game: Session): Presentation {
 
 export const cases = [
   {
-    id: 'eight-cars',
+    id: caseId.cars,
     site: 'C',
     title: 'cases.title',
     place: 'block',
@@ -330,7 +331,7 @@ export const cases = [
     Scene: lazy(() => import('./CaseScene')),
   },
   {
-    id: 'before-the-frost',
+    id: caseId.frost,
     site: 'frost',
     title: 'cases.frost.title',
     place: 'riverside',
@@ -342,7 +343,7 @@ export const cases = [
     Scene: lazy(() => import('./FrostScene')),
   },
   {
-    id: 'east-west-roof',
+    id: caseId.roof,
     site: 'B',
     title: 'cases.roof.title',
     place: 'cases.roof.place',
@@ -354,7 +355,7 @@ export const cases = [
     Scene: lazy(() => import('./RoofScene')),
   },
   {
-    id: 'dearest-quarter-hour',
+    id: caseId.bakery,
     site: 'bakery',
     title: 'cases.bakery.title',
     place: 'cases.bakery.place',
@@ -366,7 +367,7 @@ export const cases = [
     Scene: lazy(() => import('./BakeryScene')),
   },
   {
-    id: 'nurse-on-call',
+    id: caseId.nurse,
     site: 'nurse',
     title: 'cases.nurse.title',
     place: 'cases.nurse.place',

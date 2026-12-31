@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { useGeometry } from './scene-geometry';
 import { useDisplay } from './display-clock';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { BufferGeometry, Float32BufferAttribute, Vector2 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Vector2 } from 'three';
 import type { WorldSceneProps } from './WorldMap';
 import { angle, routes } from './game/district-layout';
 import { feederPaths, plotScale } from './world-layout';
@@ -106,9 +107,9 @@ function ribbonGeometry(
   return geometry;
 }
 
-function feederUniforms(palette: ScenePalette) {
+function feederUniforms() {
   return {
-    tones: { value: feederPaths.map(() => palette.normal.clone()) },
+    tones: { value: feederPaths.map(() => new Color()) },
     direction: { value: new Float32Array(feederPaths.length) },
     offset: { value: new Float32Array(feederPaths.length) },
     gain: { value: new Float32Array(feederPaths.length).fill(1) },
@@ -124,7 +125,6 @@ function configureArrows(
   palette: ScenePalette,
   tones: readonly FeederTone[],
   power: Float32Array,
-  energyFlow: boolean,
   motion: boolean,
   campaign: boolean,
 ) {
@@ -135,7 +135,6 @@ function configureArrows(
       uniforms.gain.value[index] = 1;
     }
   }
-  uniforms.showArrows.value = Number(energyFlow);
 }
 
 function advanceArrows(
@@ -267,12 +266,12 @@ export function Cables({
 }) {
   const invalidate = useThree((state) => state.invalidate);
   const geometry = useMemo(() => ribbonGeometry(paths, width, period), [paths, width, period]);
-  const uniforms = useMemo(() => feederUniforms(palette), [palette]);
+  useGeometry(geometry);
+  const uniforms = useMemo(() => feederUniforms(), []);
   useLayoutEffect(() => {
-    configureArrows(uniforms, palette, tones, power, energyFlow, motion, campaign);
+    configureArrows(uniforms, palette, tones, power, motion, campaign);
     invalidate();
-  }, [campaign, energyFlow, invalidate, motion, palette, power, tones, uniforms]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
+  }, [campaign, invalidate, motion, palette, power, tones, uniforms]);
   useDisplay((position) => {
     if (!transition) {
       return;
@@ -281,12 +280,14 @@ export function Cables({
     tones.forEach((tone, i) =>
       uniforms.tones.value[i]!.lerpColors(palette[tone], palette[transition.next[i]!], t),
     );
+    invalidate();
   });
   useFlowAnimation(animate, uniforms, tones, power);
   return (
     <mesh geometry={geometry} renderOrder={1}>
       <shaderMaterial
         uniforms={uniforms}
+        uniforms-showArrows-value={Number(energyFlow)}
         vertexShader={vertexShader}
         fragmentShader={fragmentShader}
         transparent

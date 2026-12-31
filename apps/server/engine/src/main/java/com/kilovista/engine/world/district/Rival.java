@@ -3,10 +3,12 @@
 
 package com.kilovista.engine.world.district;
 
-import static com.kilovista.engine.world.district.WorldCampaignTable.PRICES;
+import static com.kilovista.engine.world.district.CampaignRules.PRICES;
 
 import com.kilovista.engine.RivalMatch;
 import com.kilovista.engine.RivalMatch.Advice;
+import com.kilovista.engine.RivalMatch.Field;
+import com.kilovista.engine.RivalMatch.InvalidGame;
 import com.kilovista.engine.RivalMatch.Suggestion;
 import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.district.CampaignSearch.Year;
@@ -34,20 +36,18 @@ public final class Rival {
 
   private static final int PERFECT = 15;
 
-  private static final int INVALID_MODE = 14;
-
-  private static final List<Integer> ENDS = List.of(64, 256, 1000);
+  private static final List<Integer> ENDS = List.of(64, 256, Finale.DAYS);
 
   public record Game(List<Finale> seasons, Finale finale) {
     public Game {
       seasons = List.copyOf(seasons);
-      if (seasons.size() != Season.values().length) {
+      if (seasons.size() != Season.YEAR.size()) {
         throw new IllegalArgumentException("Expected four seasons");
       }
     }
 
     int bought(int bit) {
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < Season.YEAR.size(); i++) {
         if ((seasons.get(i).equipment() & bit) != 0) {
           return i;
         }
@@ -63,7 +63,7 @@ public final class Rival {
         }
       }
       int settings = Integer.bitCount(finale.mode() ^ other.finale.mode());
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < Season.YEAR.size(); i++) {
         settings += Integer.bitCount(seasons.get(i).mode() ^ other.seasons.get(i).mode());
       }
       return cost * 11 + settings;
@@ -92,7 +92,11 @@ public final class Rival {
       String playerDays,
       String rivalDays,
       List<Change> changes,
-      boolean dominant) {}
+      boolean dominant) {
+    public Answer {
+      changes = List.copyOf(changes);
+    }
+  }
 
   @FunctionalInterface
   public interface Runner {
@@ -101,30 +105,44 @@ public final class Rival {
 
   private static final Finale.Rules RULES = Finale.rules();
 
-  private final List<Year> perfect = new ArrayList<>();
+  private final List<Year> perfect;
 
-  private final CampaignSearch search = CampaignSearch.rival(perfect::add);
+  private final CampaignSearch search;
+
+  private final List<Year> starts;
+
+  public Rival() {
+    var years = new ArrayList<Year>();
+    search = CampaignSearch.rival(years::add);
+    perfect = List.copyOf(years);
+    starts =
+        perfect.stream()
+            .collect(
+                Collectors.toMap(Year::owned, y -> y, (a, b) -> a.spent() <= b.spent() ? a : b))
+            .values()
+            .stream()
+            .toList();
+  }
 
   private static final List<Finale> PLANS =
-      IntStream.range(0, 16384)
-          .filter(i -> (i & 14) != 14)
+      IntStream.range(0, PlanCode.SIZE)
+          .filter(PlanCode::valid)
           .mapToObj(Finale::plan)
           .filter(p -> cost(p) <= PRICES.annual() + RULES.grant())
           .toList();
 
   private static int cost(Finale p) {
-    int mask = p.equipment();
-    var prices = RULES.prices();
-    return PRICES.cost(mask)
-        + (p.spread() ? RULES.spreadFee() : 0)
-        + ((mask & 512) == 0 ? 0 : prices.TS())
-        + ((mask & 1024) == 0 ? 0 : prices.WA())
-        + ((mask & 2048) == 0 ? 0 : prices.WB());
+    return CampaignRules.equipmentCost(p.equipment(), RULES.prices())
+        + (p.spread() ? RULES.spreadFee() : 0);
   }
 
   private static boolean fits(Year y, Finale p) {
-    return (p.equipment() & y.owned()) == y.owned()
-        && cost(p) + y.spent() - PRICES.cost(y.owned()) <= PRICES.annual() + RULES.grant();
+    return (p.equipment() & y.owned()) == y.owned() && remaining(y, p) >= 0;
+  }
+
+  static int remaining(Year year, Finale plan) {
+    int available = PRICES.annual() - year.spent() + RULES.grant();
+    return available - (cost(plan) - PRICES.cost(year.owned()));
   }
 
   Year year(Game game) {
@@ -132,20 +150,20 @@ public final class Rival {
     int mask = 0;
     int cash = 0;
     for (var p : game.seasons()) {
-      if (p.equipment() > 511 || (mask & p.equipment()) != mask) {
-        throw new IllegalArgumentException(List.of(Season.values()).get(choices.size()).name());
+      if (p.equipment() > CampaignPhysics.ALL || (mask & p.equipment()) != mask) {
+        throw new InvalidGame(Field.SEASONS.get(choices.size()));
       }
       var c = search.choice(choices.size(), p.equipment(), p.allNight(), p.spread());
       cash = c.balance(PRICES, mask, cash);
       if (cash < 0) {
-        throw new IllegalArgumentException(List.of(Season.values()).get(choices.size()).name());
+        throw new InvalidGame(Field.SEASONS.get(choices.size()));
       }
       mask = p.equipment();
       choices.add(c);
     }
     var y = search.example(choices);
     if (!fits(y, game.finale())) {
-      throw new IllegalArgumentException(FINALE);
+      throw new InvalidGame(Field.FINALE);
     }
     return y;
   }
@@ -177,13 +195,6 @@ public final class Rival {
     return work;
   }
 
-  private final List<Year> starts =
-      perfect.stream()
-          .collect(Collectors.toMap(Year::owned, y -> y, (a, b) -> a.spent() <= b.spent() ? a : b))
-          .values()
-          .stream()
-          .toList();
-
   private boolean reachable(Finale p) {
     return starts.stream().anyMatch(y -> fits(y, p));
   }
@@ -197,21 +208,25 @@ public final class Rival {
   }
 
   public record Step(
-      List<Portion> work, Optional<Answer> answer, int start, int left, int bestSafe, int days) {}
+      List<Portion> work, Optional<Answer> answer, int start, int left, int bestSafe, int days) {
+    public Step {
+      work = List.copyOf(work);
+    }
+  }
 
   public record Change(String item, boolean enabled, String when) {
     private static List<Change> differences(Game from, Game to, Optional<Reason> reason) {
       var result = new ArrayList<Change>();
-      for (int i = 0; i <= 4; i++) {
-        var a = i == 4 ? from.finale() : from.seasons().get(i);
-        var b = i == 4 ? to.finale() : to.seasons().get(i);
-        String when = i == 4 ? FINALE : List.of(Season.values()).get(i).name();
+      for (int i = 0; i <= Season.YEAR.size(); i++) {
+        var a = i == Season.YEAR.size() ? from.finale() : from.seasons().get(i);
+        var b = i == Season.YEAR.size() ? to.finale() : to.seasons().get(i);
+        String when = i == Season.YEAR.size() ? FINALE : Season.YEAR.get(i).name();
         int diff = a.index() ^ b.index();
         while (diff != 0) {
           int bit = Integer.lowestOneBit(diff);
           diff ^= bit;
-          String item = name(bit);
-          if (bit < 4 || result.stream().noneMatch(c -> c.item().equals(item))) {
+          String item = PlanCode.name(bit);
+          if (bit < PlanCode.MODES || result.stream().noneMatch(c -> c.item().equals(item))) {
             result.add(new Change(item, (b.index() & bit) != 0, when));
           }
         }
@@ -234,7 +249,7 @@ public final class Rival {
       return Integer.bitCount(from.mode() ^ to.mode()) == 1;
     }
     return from.allNight() == to.allNight()
-        && (from.spread() == to.spread() || (to.equipment() & 3) == 3)
+        && (from.spread() == to.spread() || PlanCode.coordinated(to.equipment()))
         && Integer.bitCount(to.equipment() & ~from.equipment()) == 1
         && Integer.bitCount(from.equipment() & ~to.equipment()) <= 1;
   }
@@ -270,7 +285,7 @@ public final class Rival {
     var target = new Game(player.seasons(), winner);
     var changes =
         Change.differences(player, target, Optional.empty()).stream()
-            .filter(c -> !"spread".equals(c.item()) || (winner.equipment() & 3) != 3)
+            .filter(c -> !"spread".equals(c.item()) || !PlanCode.coordinated(winner.equipment()))
             .toList();
     return new Advice(RivalMatch.VERSION, gain, Optional.of(new Suggestion(gain, saved, changes)));
   }
@@ -307,10 +322,15 @@ public final class Rival {
       if (qualified.isEmpty()) {
         if (round == rounds.size()) {
           return new Step(
-              portions(seed, 1, 1000, PLANS), Optional.empty(), PLANS.size(), PLANS.size(), 0, 0);
+              portions(seed, 1, Finale.DAYS, PLANS),
+              Optional.empty(),
+              PLANS.size(),
+              PLANS.size(),
+              0,
+              0);
         }
-        scores = Finale.merge(1000, rounds.get(round));
-        high = scores.values().stream().mapToInt(r -> r.count(1000)).max().orElseThrow();
+        scores = Finale.merge(Finale.DAYS, rounds.get(round));
+        high = scores.values().stream().mapToInt(r -> r.count(Finale.DAYS)).max().orElseThrow();
         break;
       }
       var keep = new HashSet<>(qualified);
@@ -321,7 +341,12 @@ public final class Rival {
     }
     var leaders = leaders(scores);
     return new Step(
-        List.of(), Optional.of(choose(player, leaders, scores)), PLANS.size(), 1, high, 1000);
+        List.of(),
+        Optional.of(choose(player, leaders, scores)),
+        PLANS.size(),
+        1,
+        high,
+        Finale.DAYS);
   }
 
   public Answer play(Game player, long seed, Runner runner) {
@@ -347,11 +372,11 @@ public final class Rival {
       first = end + 1;
     }
     if (plans.isEmpty()) {
-      var full = Finale.merge(1000, runner.run(portions(seed, 1, 1000, PLANS)));
+      var full = Finale.merge(Finale.DAYS, runner.run(portions(seed, 1, Finale.DAYS, PLANS)));
       return full;
     }
     var scores = new HashMap<Finale, Scores>();
-    var all = Finale.merge(1000, parts);
+    var all = Finale.merge(Finale.DAYS, parts);
     plans.forEach(p -> scores.put(p, get(all, p)));
     return scores;
   }
@@ -360,8 +385,14 @@ public final class Rival {
 
   List<Candidate> leaders(Map<Finale, Scores> scores) {
     var ranked = scores.keySet().stream().sorted(Comparator.comparingInt(Finale::index)).toList();
-    var counts = new int[16384];
-    scores.forEach((p, r) -> counts[p.index()] = r.count(1000));
+    var counts = new int[PlanCode.SIZE];
+    var awards = new int[PlanCode.SIZE];
+    scores.forEach(
+        (p, r) -> {
+          int index = p.index();
+          counts[index] = r.count(Finale.DAYS);
+          awards[index] = Finale.stars(counts[index]);
+        });
     var result = new ArrayList<Candidate>();
     var best =
         ranked.stream()
@@ -378,7 +409,7 @@ public final class Rival {
         y -> {
           for (var p : shortlist) {
             int safe = counts[p.index()];
-            var score = new Score(y.stars() + Finale.stars(safe), safe);
+            var score = new Score(y.stars() + awards[p.index()], safe);
             if (score.stars() >= floor && fits(y, p)) {
               result.add(new Candidate(game(y, p), score));
             }
@@ -434,14 +465,14 @@ public final class Rival {
         reason,
         local ? FINALE : "YEAR",
         mine,
-        own.slice(player.finale(), 1, 1000).codes(),
-        get(scores, c.game().finale()).slice(c.game().finale(), 1, 1000).codes(),
+        own.slice(player.finale(), 1, Finale.DAYS).codes(),
+        get(scores, c.game().finale()).slice(c.game().finale(), 1, Finale.DAYS).codes(),
         changes,
         dominant);
   }
 
   private static Score score(Year y, Scores result) {
-    int safe = result.count(1000);
+    int safe = result.count(Finale.DAYS);
     return new Score(y.stars() + Finale.stars(safe), safe);
   }
 
@@ -463,12 +494,6 @@ public final class Rival {
     return closest(player, options.stream().filter(c -> c.score().wins(local)).toList());
   }
 
-  private static String name(int bit) {
-    return bit == 1
-        ? "night"
-        : bit == 2 ? "spread" : Finale.ITEMS.get(Integer.numberOfTrailingZeros(bit) - 2);
-  }
-
   static Map<String, Finale> changes(Finale from, Finale to) {
     var changes = new LinkedHashMap<String, Finale>();
     int diff = from.index() ^ to.index();
@@ -477,11 +502,11 @@ public final class Rival {
       diff ^= bit;
       int next = from.index() ^ bit;
       // Adding the second coordinator switches off the now redundant timer fee.
-      if (bit >= 4 && (next & INVALID_MODE) == INVALID_MODE) {
-        next ^= 2;
+      if (bit >= PlanCode.MODES && !PlanCode.valid(next)) {
+        next ^= PlanCode.SPREAD_BIT;
       }
-      if ((next & INVALID_MODE) != INVALID_MODE) {
-        String name = name(bit);
+      if (PlanCode.valid(next)) {
+        String name = PlanCode.name(bit);
         changes.put(name, Finale.plan(next));
       }
     }
@@ -505,21 +530,25 @@ public final class Rival {
 
   private Reason seasonReason(Game player, Year baseline, Change change) {
     var season = Season.valueOf(change.when());
-    int index = List.of(Season.values()).indexOf(season);
+    int index = Season.YEAR.indexOf(season);
     var seasons = new ArrayList<>(player.seasons());
     var plan = seasons.get(index);
     var item = change.item();
     int bit = Finale.ITEMS.indexOf(item);
-    if ("spread".equals(item) && (plan.equipment() & 3) == 3) {
+    if ("spread".equals(item) && PlanCode.coordinated(plan.equipment())) {
       return new Reason(item, season, "none", 0, 0, 0);
     }
     if (bit < 0) {
-      seasons.set(index, Finale.plan(plan.index() ^ ("night".equals(item) ? 1 : 2)));
+      seasons.set(
+          index,
+          Finale.plan(
+              plan.index() ^ ("night".equals(item) ? PlanCode.ALL_NIGHT : PlanCode.SPREAD_BIT)));
     } else {
-      for (int i = index; i < 4; i++) {
+      for (int i = index; i < Season.YEAR.size(); i++) {
         var old = seasons.get(i);
         int mask = change.enabled() ? old.equipment() | (1 << bit) : old.equipment() & ~(1 << bit);
-        seasons.set(i, new Finale(mask, old.allNight(), old.spread() && (mask & 3) != 3));
+        seasons.set(
+            i, new Finale(mask, old.allNight(), old.spread() && !PlanCode.coordinated(mask)));
       }
     }
     int gain = annualGain(baseline, seasons);
@@ -546,10 +575,10 @@ public final class Rival {
 
   private static Reason days(String name, Scores before, Scores after) {
     var counts = new LinkedHashMap<Failure, Integer>();
-    for (int i = 1; i <= 1000; i++) {
+    for (int i = 1; i <= Finale.DAYS; i++) {
       if (after.safe(i) && !before.safe(i)) {
         counts.merge(
-            new Failure(List.of(Season.values()).get((i - 1) % 4), before.cause(i)),
+            new Failure(Season.YEAR.get((i - 1) % Season.YEAR.size()), before.cause(i)),
             1,
             Integer::sum);
       }
@@ -563,8 +592,8 @@ public final class Rival {
         name,
         main.season(),
         main.cause(),
-        after.count(1000) - before.count(1000),
-        Finale.stars(after.count(1000)) - Finale.stars(before.count(1000)),
+        after.count(Finale.DAYS) - before.count(Finale.DAYS),
+        Finale.stars(after.count(Finale.DAYS)) - Finale.stars(before.count(Finale.DAYS)),
         counts.getOrDefault(main, 0));
   }
 }

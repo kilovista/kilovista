@@ -13,13 +13,17 @@ Run the grid in Riverside. Get every car ready by morning without overloading it
 
 ## Start
 
-With Docker running, start the published images. You need neither a clone nor a build.
+For a [reproducible installation](docs/installation.md#verify-a-release), use a
+release with an attested Compose file. To follow the latest images instead,
+run these commands in an empty folder with Docker running.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/kilovista/kilovista/main/compose.yaml | docker compose -f - up --pull always --wait
+curl -fsSLo kilovista.yaml https://raw.githubusercontent.com/kilovista/kilovista/main/compose.yaml
+docker compose -f kilovista.yaml config --images
+docker compose -f kilovista.yaml up --pull always --wait
 ```
 
-Open <http://127.0.0.1:4183>. Run `docker compose -p kilovista down` to stop and
+Open <http://127.0.0.1:4183>. Run `docker compose -f kilovista.yaml --profile rival down` to stop and
 keep your data. See [installation](docs/installation.md) and
 [local backups](docs/local-data.md).
 
@@ -56,7 +60,9 @@ The data is synthetic and the grid model is educational.
 
 ## How it is built
 
-The Spring server and the rival worker share a Java simulation engine.
+Kilovista is a playable [Java backend showcase](docs/development.md#project-goals-for-reviewers-and-agents)
+with a React and TypeScript frontend. The Spring server and the rival worker
+share a Java simulation engine.
 Follow a challenge from Spring MVC through PostgreSQL and
 Kafka in the [technology stack](docs/tech-stack.md). It includes a benchmark
 and instructions for profiling the benchmark with JDK Flight Recorder.

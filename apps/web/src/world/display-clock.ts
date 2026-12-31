@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { clock } from '../ui/format';
-import { flushSync } from 'react-dom';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useEffectEvent, useRef } from 'react';
 
 export function interpolate(a: number, b: number, fraction: number) {
   if (fraction <= 0) {
@@ -21,12 +20,14 @@ export function frameDelta(ms: number) {
 type Display = (position: number) => void;
 const listeners = new Set<Display>();
 export function useDisplay(draw: Display) {
+  const latest = useEffectEvent(draw);
   useLayoutEffect(() => {
-    listeners.add(draw);
+    const listener: Display = (position) => latest(position);
+    listeners.add(listener);
     return () => {
-      listeners.delete(draw);
+      listeners.delete(listener);
     };
-  }, [draw]);
+  }, []);
 }
 let displayed: number | undefined;
 function paint(position: number) {
@@ -120,8 +121,11 @@ export function moveClock(from: number, to: number, commit: Display) {
     }
     const progress = Math.min(1, (performance.now() - start) / 600);
     const position = interpolate(from, to, progress);
-    committed = Math.floor(position);
-    flushSync(() => commit(committed));
+    const next = Math.floor(position);
+    if (next !== committed) {
+      committed = next;
+      commit(next);
+    }
     if (stopped) {
       return;
     }
@@ -167,16 +171,26 @@ export function settleOnPause(step: number) {
   };
 }
 
+function displayMinute(clocks: Element[], text: string) {
+  for (const element of clocks) {
+    if (element.textContent !== text) {
+      element.textContent = text;
+    }
+  }
+}
+
 export function useMinutes(step: number | undefined) {
+  const clocks = useRef<Element[]>([]);
+  useLayoutEffect(() => {
+    clocks.current =
+      step === undefined
+        ? []
+        : Array.from(document.querySelectorAll('.kv-clock time,.world-time, [data-minute]'));
+  });
   useDisplay((position) => {
     if (step === undefined || Math.abs(position - step) > 2) {
       return;
     }
-    const text = clock(position);
-    for (const el of document.querySelectorAll('.kv-clock time,.world-time, [data-minute]')) {
-      if (el.textContent !== text) {
-        el.textContent = text;
-      }
-    }
+    displayMinute(clocks.current, clock(position));
   });
 }

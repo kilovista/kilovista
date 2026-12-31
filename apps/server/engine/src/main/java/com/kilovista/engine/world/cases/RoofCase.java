@@ -48,6 +48,10 @@ public final class RoofCase {
   }
 
   public record Result(Direction direction, int panels, List<Step> steps, double limitW) {
+    public Result {
+      steps = List.copyOf(steps);
+    }
+
     public Step peak() {
       return steps.stream().max(Comparator.comparingDouble(Step::exportW)).orElseThrow();
     }

@@ -29,7 +29,7 @@ class YearTest {
 
   @Test
   void pinsTrialDaysAndPrices() throws Exception {
-    var data = new StringBuilder().append(WorldCampaignTable.PRICES).append(Finale.rules());
+    var data = new StringBuilder().append(CampaignRules.PRICES).append(Finale.rules());
     for (int index : List.of(0, 2054, 125, 8193)) {
       data.append(Finale.plan(index).summary(7).days());
     }
@@ -172,7 +172,7 @@ class YearTest {
             .mapToInt(i -> Objects.requireNonNull(prices.get(i)))
             .sum();
     return year.spent() + cost + (p.spread() ? rules.finale().spreadFee() : 0)
-        <= WorldCampaignTable.PRICES.annual() + rules.finale().grant();
+        <= CampaignRules.PRICES.annual() + rules.finale().grant();
   }
 
   @RandomCases(tries = 3, seed = 20261227L)

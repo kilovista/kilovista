@@ -55,7 +55,7 @@ export function WorldHousePanel({
         {house.hasPv && <span className="world-house-chip">{solar}</span>}
       </div>
       <h3 className="world-house-time">
-        {t('atTime', { time: '' }).trim()} <time data-minute>{time(step)}</time>
+        {t('atTime')} <time data-minute>{time(step)}</time>
       </h3>
       <dl className="world-house-readings game-peaks">
         <HouseMetric label={solar} value={power(pvW, 'house')} icon="sun" />
@@ -98,7 +98,7 @@ export function WorldHousePanel({
         </dl>
       </div>
       <p className="world-house-feeder" data-tone={loadingTone(feederRatio)}>
-        {t('houseFeeder', { number: house.feeder + 1, loading: '' }).trim()}{' '}
+        {t('houseFeeder', { number: house.feeder + 1 })} ·{' '}
         {load(feederRatio, run.feederRatios[house.feeder]!)}
       </p>
     </>

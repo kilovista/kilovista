@@ -83,8 +83,8 @@ class WorldEstateTest {
   }
 
   private static void assertVisit(WorldEstate.Car car) {
-    LocalTime arrival = car.arrival().atZone(WorldTime.ZONE).toLocalTime();
-    LocalTime departure = car.departure().atZone(WorldTime.ZONE).toLocalTime();
+    LocalTime arrival = car.arrival(WorldTime.START).atZone(WorldTime.ZONE).toLocalTime();
+    LocalTime departure = car.departure(WorldTime.START).atZone(WorldTime.ZONE).toLocalTime();
     assertTrue(
         !arrival.isBefore(LocalTime.of(16, 0)) && !arrival.isAfter(LocalTime.of(19, 30)),
         "Arrival between 16:00 and 19:30");

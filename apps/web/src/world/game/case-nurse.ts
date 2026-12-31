@@ -94,7 +94,7 @@ export function nurse(game: Session): Presentation {
   const p = fixed(scores[1]!.value, 1);
   const limit = game.money.whole(data.goals[2]!.limit);
   const s = game.money.whole(scores[2]!.value, data.goals[2]!.limit);
-  const year = t('cases.nurse.year', { n: choice.year.length });
+  const year = t('cases.nurse.year', { count: choice.year.length });
   const hardest = t('cases.nurse.hardest');
   const reasons = {
     shortfall: t('cases.nurse.shortfall', { count }),
@@ -122,7 +122,7 @@ export function nurse(game: Session): Presentation {
       {
         index: 0,
         name: t('cases.nurse.ready'),
-        target: t('cases.nurse.maxMiss', { n: data.goals[0]!.limit }),
+        target: t('cases.nurse.maxMiss', { count: data.goals[0]!.limit }),
         value: scores[0]!.earned
           ? t('cases.nurse.missed', { count })
           : t('cases.nurse.failed', { count, limit: data.goals[0]!.limit }),

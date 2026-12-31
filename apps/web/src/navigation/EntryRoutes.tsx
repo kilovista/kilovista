@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { gameEntry } from './game-history';
 import { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PageLoading } from '../ui/PageLoading';
@@ -23,7 +24,7 @@ export function EntryRoutes() {
   useLayoutEffect(() => {
     function sync() {
       const next = entrySearch();
-      if (new URLSearchParams(next).has('case') && !history.state?.fromRiverside) {
+      if (new URLSearchParams(next).has('case') && !gameEntry().fromRiverside) {
         history.replaceState(null, '', location.pathname);
         history.pushState({ fromRiverside: true }, '', location.pathname + next);
       }

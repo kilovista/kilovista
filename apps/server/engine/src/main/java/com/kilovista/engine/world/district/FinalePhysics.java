@@ -3,21 +3,23 @@
 
 package com.kilovista.engine.world.district;
 
-import static com.kilovista.engine.world.district.WorldCampaignTable.BATTERY;
-import static com.kilovista.engine.world.district.WorldCampaignTable.SEED;
+import static com.kilovista.engine.world.district.CampaignRules.BATTERY;
+import static com.kilovista.engine.world.district.CampaignRules.SEED;
 
 import com.kilovista.engine.world.Campaign;
 import com.kilovista.engine.world.EstateReplay;
+import com.kilovista.engine.world.PowerSeries;
 import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldDay;
 import com.kilovista.engine.world.WorldPower;
 import com.kilovista.engine.world.WorldScenario;
+import com.kilovista.engine.world.WorldTime;
 import com.kilovista.engine.world.district.CampaignPhysics.Day;
 import com.kilovista.engine.world.district.CampaignPhysics.SiteFlow;
 import com.kilovista.engine.world.district.CommunityBattery.Load;
 import com.kilovista.engine.world.district.CommunityBattery.Plan;
 import com.kilovista.engine.world.district.CommunityBattery.Run;
-import java.util.Arrays;
+import java.util.List;
 
 /** A joint forecast includes upstream rescheduling. Only the resulting timers are replayed. */
 final class FinalePhysics {
@@ -33,7 +35,7 @@ final class FinalePhysics {
 
   private static final double REVERSE = Campaign.RIVERSIDE.reverseLimit();
 
-  private static final Run OFF = new Run(new double[96], 0);
+  private static final Run OFF = new Run(new PowerSeries(new double[WorldTime.STEPS]), 0);
 
   private final WorldDistrictRun.Regional region;
 
@@ -60,14 +62,16 @@ final class FinalePhysics {
   FinalePhysics(FinaleEvent event, Season season, int mask, int mode) {
     this.event = event;
     this.mode = mode;
-    base = mask & (ALL ^ 1020);
+    base = mask & PlanCode.SHARED;
     var a =
         Campaign.RIVERSIDE.installed(
             event.secondCarPercent(), true, event.homes(), (mask & WALL_A) != 0);
     var b =
         Campaign.RIVERSIDE.installed(
             event.secondCarPercent(), true, event.homes(), (mask & WALL_B) != 0);
-    var settings = new CampaignPhysics.Settings(season, mask & 3, (mode & 1) != 0, mode >= 2);
+    var settings =
+        new CampaignPhysics.Settings(
+            season, mask & CampaignPhysics.BOTH, PlanCode.full(mode), PlanCode.spread(mode));
     var scenario =
         new WorldScenario(
             SEED,
@@ -76,7 +80,13 @@ final class FinalePhysics {
             WorldScenario.Timers.COORDINATED,
             0);
     region =
-        WorldDistrictRun.regional(scenario, season, a, b, settings.timer(1), settings.timer(2));
+        WorldDistrictRun.regional(
+            scenario,
+            season,
+            a,
+            b,
+            settings.timer(CampaignPhysics.COORD_A),
+            settings.timer(CampaignPhysics.COORD_B));
     left = new EstateReplay(region.left(), region.forecast().estateA(), season, a);
     right = new EstateReplay(region.right(), region.forecast().estateB(), season, b);
     // Replay the planned timers once, using the regional run for fixed base loads.
@@ -112,25 +122,27 @@ final class FinalePhysics {
     var a = left.apply(weather);
     var b = right.apply(weather);
     var block = region.parking(weather);
-    var l = new Load[96];
-    var r = new Load[96];
-    var sub = new Load[96];
+    var l = new Load[WorldTime.STEPS];
+    var r = new Load[WorldTime.STEPS];
+    var sub = new Load[WorldTime.STEPS];
     double peak = 0;
-    for (int i = 0; i < 96; i++) {
+    for (int i = 0; i < WorldTime.STEPS; i++) {
       var step = block.steps().get(i);
       peak = StrictMath.max(peak, step.connectionRatio());
-      l[i] = new Load(a.watts()[i], reference.a()[i].base());
-      r[i] = new Load(b.watts()[i], reference.b()[i].base());
+      l[i] = new Load(a.watts().at(i), reference.a().get(i).base());
+      r[i] = new Load(b.watts().at(i), reference.b().get(i).base());
       sub[i] =
-          new Load(a.watts()[i] + b.watts()[i] + step.connectionW(), reference.sub()[i].base());
+          new Load(
+              a.watts().at(i) + b.watts().at(i) + step.connectionW(),
+              reference.sub().get(i).base());
     }
     long ready = a.ready() + b.ready() + block.cars().stream().filter(c -> c.ready()).count();
     int total = reference.carsTotal();
     return event.supply(
         new Day(
-            l,
-            r,
-            sub,
+            List.of(l),
+            List.of(r),
+            List.of(sub),
             a.solar(),
             b.solar(),
             block.steps(),
@@ -143,13 +155,17 @@ final class FinalePhysics {
 
   // Local bits are battery, transformer and inverter. B uses the next bit after each A.
   private static int bits(int local, boolean a) {
-    int mask = ((local & 1) << 2) | ((local & 2) << 4) | ((local & 4) << 5);
-    return a ? mask : mask << 1;
+    int battery = a ? CampaignPhysics.BAT_A : CampaignPhysics.BAT_B;
+    int transformer = a ? CampaignPhysics.LARGE_A : CampaignPhysics.LARGE_B;
+    int inverter = a ? CampaignPhysics.INV_A : CampaignPhysics.INV_B;
+    return ((local & 1) == 0 ? 0 : battery)
+        | ((local & 2) == 0 ? 0 : transformer)
+        | ((local & 4) == 0 ? 0 : inverter);
   }
 
   record Flow(SiteFlow flow, int key, double peak, int step) {}
 
-  private static Flow[] flows(Load[] load, double[] solar, Plan plan, boolean a) {
+  private static Flow[] flows(List<Load> load, PowerSeries solar, Plan plan, boolean a) {
     var run = BATTERY.follow(plan, load);
     var result = new Flow[8];
     for (int i = 0; i < 8; i++) {
@@ -163,14 +179,14 @@ final class FinalePhysics {
               solar,
               (i & 4) == 0 ? 0 : CampaignPhysics.DEPTH,
               rating * 1000 * REVERSE);
-      int key = Arrays.equals(battery.watts(), flow.delta()) ? i & 1 : i;
+      int key = battery.watts().equals(flow.delta()) ? i & 1 : i;
       double peak = 0;
       int step = 0;
-      for (int j = 0; j < 96; j++) {
-        double value = load[j].relative(flow.delta()[j], rating, REVERSE);
+      for (int j = 0; j < WorldTime.STEPS; j++) {
+        double value = load.get(j).relative(flow.delta().at(j), rating, REVERSE);
         if (value > peak) {
           peak = value;
-          step = signed(j, load[j], flow.delta()[j]);
+          step = signed(j, load.get(j), flow.delta().at(j));
         }
       }
       result[i] = new Flow(flow, key, peak, step);
@@ -195,17 +211,17 @@ final class FinalePhysics {
     int onStep = 0;
     double on = 0;
     double off = 0;
-    for (int i = 0; i < 96; i++) {
-      double local = a.flow().delta()[i] + b.flow().delta()[i];
-      double low = va(day.sub()[i], local);
+    for (int i = 0; i < WorldTime.STEPS; i++) {
+      double local = a.flow().delta().at(i) + b.flow().delta().at(i);
+      double low = va(day.sub().get(i), local);
       if (low > off) {
         off = low;
-        offStep = signed(i, day.sub()[i], local);
+        offStep = signed(i, day.sub().get(i), local);
       }
-      double high = va(day.sub()[i], local + delta[i]);
+      double high = va(day.sub().get(i), local + delta.at(i));
       if (high > on) {
         on = high;
-        onStep = signed(i, day.sub()[i], local + delta[i]);
+        onStep = signed(i, day.sub().get(i), local + delta.at(i));
       }
     }
     return new Station(off, on, offStep, onStep);
@@ -240,7 +256,7 @@ final class FinalePhysics {
         int rating = (flags & 2) == 0 ? WorldDistrict.SUBSTATION_KVA : RATING;
         int mask = owned | ((flags & 1) * CampaignPhysics.BAT_SUB) | ((flags >> 1) * STATION);
         sink.accept(
-            mask * 4 + mode,
+            PlanCode.pack(mask, mode),
             l[i / 8].peak(),
             r[i % 8].peak(),
             day.block(),

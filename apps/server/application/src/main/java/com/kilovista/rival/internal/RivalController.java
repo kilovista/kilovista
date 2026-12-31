@@ -3,10 +3,13 @@
 
 package com.kilovista.rival.internal;
 
+import com.kilovista.engine.RivalMatch.Field;
 import com.kilovista.engine.RivalMatch.Game;
-import com.kilovista.result.api.JobResults;
+import com.kilovista.engine.RivalMatch.InvalidGame;
+import com.kilovista.result.api.JobProgress;
 import com.kilovista.rival.internal.RivalRepository.State;
-import java.util.List;
+import jakarta.annotation.PreDestroy;
+import java.net.URI;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ForkJoinPool;
@@ -34,13 +37,26 @@ import tools.jackson.databind.JsonNode;
 final class RivalController {
   static final String ROOT = "/api/v1/campaign/rivals";
 
+  private static final String CODE = "code";
+
   private static final int PLAN_FIELDS = 3;
+  private static final int GAME_FIELDS = 3;
+
+  static final class BadId extends IllegalArgumentException {
+    private static final long serialVersionUID = 1L;
+
+    BadId() {}
+
+    BadId(IllegalArgumentException cause) {
+      super(cause);
+    }
+  }
 
   private final RivalCoordinator coordinator;
 
-  private final JobResults results;
+  private final JobProgress results;
 
-  RivalController(RivalCoordinator coordinator, JobResults results) {
+  RivalController(RivalCoordinator coordinator, JobProgress results) {
     this.coordinator = coordinator;
     this.results = results;
   }
@@ -57,27 +73,45 @@ final class RivalController {
     var id = coordinator.submit(key, parse(body));
     var path = ROOT + "/" + id;
     return ResponseEntity.accepted()
+        .location(URI.create(path))
         .body(Map.of("id", id, "links", Map.of("status", path, "progress", path + "/progress")));
+  }
+
+  @ExceptionHandler(RivalCapacity.Full.class)
+  ResponseEntity<Map<String, String>> full() {
+    return ResponseEntity.status(503)
+        .header("Retry-After", "10")
+        .body(Map.of(CODE, "campaign-rival-busy"));
   }
 
   @RestController
   static final class AdviceController {
     private final Semaphore adviceSlot = new Semaphore(1, true);
+    private final ForkJoinPool pool = new ForkJoinPool(2);
+
+    @PreDestroy
+    void close() {
+      pool.close();
+    }
 
     @PostMapping(ROOT + "/advice")
     ResponseEntity<?> advice(@RequestBody JsonNode body) throws InterruptedException {
+      Game game = parse(body);
+      RivalCoordinator.MATCH.validate(game);
       if (!adviceSlot.tryAcquire(200, TimeUnit.MILLISECONDS)) {
-        return ResponseEntity.status(503).body(Map.of("code", "campaign-advice-busy"));
+        return ResponseEntity.status(503)
+            .header("Retry-After", "1")
+            .body(Map.of(CODE, "campaign-advice-busy"));
       }
-      try (var pool = new ForkJoinPool(2)) {
-        return ResponseEntity.ok(RivalCoordinator.MATCH.advice(parse(body), pool));
+      try {
+        return ResponseEntity.ok(RivalCoordinator.MATCH.advice(game, pool));
       } finally {
         adviceSlot.release();
       }
     }
 
     @ExceptionHandler({
-      IllegalArgumentException.class,
+      InvalidGame.class,
       JacksonException.class,
       HttpMessageNotReadableException.class
     })
@@ -88,30 +122,35 @@ final class RivalController {
 
   private static Game parse(JsonNode body) {
     var seasons = body.path("seasons");
-    var names = List.of("AUTUMN", "WINTER", "SPRING", "SUMMER");
-    for (int i = 0; i < names.size(); i++) {
-      validate(seasons.path(i), names.get(i));
+    if (!seasons.isArray() || seasons.size() != Field.SEASONS.size()) {
+      throw new InvalidGame(Field.GAME);
     }
-    validate(body.path("finale"), "FINALE");
+    for (int i = 0; i < Field.SEASONS.size(); i++) {
+      validate(seasons.path(i), Field.SEASONS.get(i));
+    }
+    validate(body.path("finale"), Field.FINALE);
     if (!body.path("seed").isInt()) {
-      throw new IllegalArgumentException("SEED");
+      throw new InvalidGame(Field.SEED);
+    }
+    if (body.size() != GAME_FIELDS) {
+      throw new InvalidGame(Field.GAME);
     }
     return RivalRepository.JSON.treeToValue(body, Game.class);
   }
 
-  private static void validate(JsonNode plan, String season) {
+  private static void validate(JsonNode plan, Field season) {
     var items = plan.path("items");
     if (plan.size() != PLAN_FIELDS
         || !items.isArray()
         || !items.valueStream().allMatch(JsonNode::isString)
         || !plan.path("night").isString()
         || !plan.path("timers").isString()) {
-      throw new IllegalArgumentException(season);
+      throw new InvalidGame(season);
     }
   }
 
   @ExceptionHandler({
-    IllegalArgumentException.class,
+    InvalidGame.class,
     JacksonException.class,
     HttpMessageNotReadableException.class
   })
@@ -120,31 +159,81 @@ final class RivalController {
   }
 
   private static ResponseEntity<Map<String, String>> invalidGame(Exception error) {
-    String field = error instanceof IllegalArgumentException ? error.getMessage() : null;
-    var season =
-        switch (field) {
-          case "AUTUMN", "WINTER", "SPRING", "SUMMER", "FINALE", "SEED", "KEY" -> field;
-          case null, default -> "GAME";
-        };
+    return invalidField(
+        error instanceof InvalidGame invalid ? invalid.field().name() : Field.GAME.name());
+  }
+
+  @ExceptionHandler(RivalCoordinator.InvalidKey.class)
+  ResponseEntity<Map<String, String>> invalidKey() {
+    return invalidField("KEY");
+  }
+
+  private static ResponseEntity<Map<String, String>> invalidField(String season) {
     return ResponseEntity.badRequest()
-        .body(Map.of("code", "campaign-rival-invalid", "season", season));
+        .body(Map.of(CODE, "campaign-rival-invalid", "season", season));
+  }
+
+  @ExceptionHandler(BadId.class)
+  ResponseEntity<Map<String, String>> invalidId() {
+    return failure(400, "campaign-rival-id-invalid");
+  }
+
+  @ExceptionHandler(ProgressResponse.BadCursor.class)
+  ResponseEntity<Map<String, String>> invalidCursor() {
+    return failure(400, "campaign-rival-cursor-invalid");
+  }
+
+  @ExceptionHandler(RivalCoordinator.Conflict.class)
+  ResponseEntity<Map<String, String>> conflict() {
+    return failure(409, "campaign-rival-conflict");
+  }
+
+  @ExceptionHandler(RivalCoordinator.Missing.class)
+  ResponseEntity<Map<String, String>> missing() {
+    return failure(404, "campaign-rival-not-found");
+  }
+
+  private static ResponseEntity<Map<String, String>> failure(int status, String code) {
+    return ResponseEntity.status(status)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of(CODE, code));
+  }
+
+  private static UUID runId(String id) {
+    UUID value;
+    try {
+      value = UUID.fromString(id);
+    } catch (IllegalArgumentException malformed) {
+      throw new BadId(malformed);
+    }
+    if (!id.equalsIgnoreCase(value.toString())) {
+      throw new BadId();
+    }
+    return value;
   }
 
   @GetMapping("/{id}")
-  State get(@PathVariable UUID id) {
-    return coordinator.get(id);
+  State get(@PathVariable String id) {
+    return coordinator.get(runId(id));
   }
 
+  @PostMapping("/{id}/cancel")
+  State cancel(@PathVariable String id) {
+    return coordinator.cancel(runId(id));
+  }
+
+  /** Compatibility for clients that predate the explicit cancellation endpoint. */
   @DeleteMapping("/{id}")
-  State cancel(@PathVariable UUID id) {
-    return coordinator.cancel(id);
+  State legacyCancel(@PathVariable String id) {
+    return cancel(id);
   }
 
   @GetMapping(value = "/{id}/progress", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   ResponseEntity<StreamingResponseBody> progress(
-      @PathVariable UUID id,
+      @PathVariable String id,
       @RequestHeader(name = "Last-Event-ID", required = false) @Nullable String cursor) {
-    coordinator.get(id);
-    return results.stream(id, cursor);
+    var run = runId(id);
+    coordinator.get(run);
+    return ProgressResponse.response(results, run, cursor);
   }
 }

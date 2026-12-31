@@ -3,9 +3,9 @@
 
 package com.kilovista.engine.world.district;
 
-import static com.kilovista.engine.world.district.WorldCampaignTable.BATTERY;
-import static com.kilovista.engine.world.district.WorldCampaignTable.PRICES;
-import static com.kilovista.engine.world.district.WorldCampaignTable.SEED;
+import static com.kilovista.engine.world.district.CampaignRules.BATTERY;
+import static com.kilovista.engine.world.district.CampaignRules.PRICES;
+import static com.kilovista.engine.world.district.CampaignRules.SEED;
 
 import com.kilovista.engine.world.Season;
 import java.util.ArrayList;
@@ -18,7 +18,7 @@ final class FinaleStudy {
 
   static List<Start> starts() {
     var physics = new CampaignPhysics(SEED);
-    var search = new CampaignSearch(physics, PRICES, BATTERY);
+    var search = CampaignSearch.analyze(physics, PRICES, BATTERY);
     var starts = new ArrayList<Start>();
     for (var year : search.winningSets()) {
       starts.add(start(physics, "W" + (starts.size() + 1), year));
@@ -39,10 +39,7 @@ final class FinaleStudy {
                 c -> {
                   var settings =
                       new CampaignPhysics.Settings(
-                          List.of(Season.values()).get(c.index()),
-                          c.owned() & 3,
-                          c.full(),
-                          c.spread());
+                          Season.YEAR.get(c.index()), c.owned() & 3, c.full(), c.spread());
                   return physics.preview(settings, c.owned(), BATTERY).stream().skip(1);
                 })
             .map(p -> TrialStats.read(p, WorldDistrict.SUBSTATION_KVA))
@@ -57,27 +54,31 @@ final class FinaleStudy {
     int cash = 0;
     int stars = 0;
     var path = new ArrayList<CampaignSearch.Choice>();
-    for (var season : Season.values()) {
+    for (var season : Season.YEAR) {
       int y = path.size();
       var legal = new ArrayList<Integer>();
-      for (int i = 0; i < 2048; i++) {
-        int owned = i / 4;
-        int fee = (i & 2) == 0 ? 0 : PRICES.fee();
+      for (int i = 0; i < PlanCode.SEASON_CODES; i++) {
+        int owned = PlanCode.equipment(i);
+        int fee = !PlanCode.spread(i) ? 0 : PRICES.fee();
         if ((owned & mask) == mask
-            && (i & 14) != 14
+            && PlanCode.valid(i)
             && PRICES.cost(owned ^ mask) + fee <= cash + PRICES.income(y)) {
           legal.add(i);
         }
       }
       int i = legal.get(rng.nextInt(legal.size()));
-      boolean full = (i & 1) != 0;
-      boolean spread = (i & 2) != 0;
+      boolean full = PlanCode.full(i);
+      boolean spread = PlanCode.spread(i);
       var choice =
           new CampaignSearch.Choice(
-              y, i / 4, full, spread, physics.evaluate(season, i / 4, full, spread, BATTERY));
+              y,
+              PlanCode.equipment(i),
+              full,
+              spread,
+              physics.evaluate(season, PlanCode.equipment(i), full, spread, BATTERY));
       path.add(choice);
       cash = choice.balance(PRICES, mask, cash);
-      mask = i / 4;
+      mask = PlanCode.equipment(i);
       stars += choice.stars(cash >= PRICES.reserve());
     }
     return start(
@@ -87,15 +88,11 @@ final class FinaleStudy {
   private static final Finale.Rules RULES = Finale.rules();
 
   static int cost(int mask) {
-    var prices = RULES.prices();
-    return PRICES.cost(mask)
-        + ((mask & 512) == 0 ? 0 : prices.TS())
-        + ((mask & 1024) == 0 ? 0 : prices.WA())
-        + ((mask & 2048) == 0 ? 0 : prices.WB());
+    return CampaignRules.equipmentCost(mask, RULES.prices());
   }
 
   static int price(int i) {
-    return cost(i / 4) + ((i & 2) == 0 ? 0 : RULES.spreadFee());
+    return cost(PlanCode.equipment(i)) + (!PlanCode.spread(i) ? 0 : RULES.spreadFee());
   }
 
   static int budget(Start start) {

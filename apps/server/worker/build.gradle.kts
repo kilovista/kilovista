@@ -7,6 +7,7 @@ plugins { id("org.springframework.boot") }
 
 dependencies {
     implementation(project(":apps:server:engine"))
+    implementation(project(":apps:server:messaging"))
     implementation(platform(SpringBootPlugin.BOM_COORDINATES))
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("org.springframework.boot:spring-boot-starter-kafka")

@@ -16,8 +16,6 @@ public record RunProgressEvent(
     long totalUnits,
     Snapshot parameters) {
   public boolean terminal() {
-    return status == RunStatus.COMPLETED
-        || status == RunStatus.FAILED
-        || status == RunStatus.CANCELLED;
+    return status.terminal();
   }
 }

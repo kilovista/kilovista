@@ -9,6 +9,7 @@ import com.kilovista.engine.WorldCampaign.HardDay;
 import com.kilovista.engine.WorldCampaign.HardSite;
 import com.kilovista.engine.WorldCampaign.Risk;
 import com.kilovista.engine.world.district.CampaignPhysics.Preview;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
@@ -19,7 +20,7 @@ import java.util.Map;
 final class HardForecast {
   private static final double LATE_ALLOWANCE = .05;
 
-  // Match the rounding margin in CampaignPhysics.trim.
+  // This unscored risk band is independent of the exact limit for a grid star.
   private static final double EXPORT_LIMIT = 1 + 4 * Math.ulp(1.0);
 
   private static final Comparator<HardSite> ORDER =
@@ -50,10 +51,10 @@ final class HardForecast {
       String weather, List<double[]> traces, Map<String, List<Integer>> charge) {
     var sites = new LinkedHashMap<String, HardSite>();
     String name = CampaignPlanner.SITES.getFirst();
-    var worst = site(traces.getFirst());
+    var worst = site(Arrays.stream(traces.getFirst()).boxed().toList());
     sites.put(name, worst);
     for (int i = 1; i < traces.size(); i++) {
-      var candidate = site(traces.get(i));
+      var candidate = site(Arrays.stream(traces.get(i)).boxed().toList());
       var key = CampaignPlanner.SITES.get(i);
       sites.put(key, candidate);
       if (ORDER.compare(candidate, worst) > 0) {
@@ -79,21 +80,22 @@ final class HardForecast {
     return value > .95 ? Risk.EDGE : Risk.SAFE;
   }
 
-  static HardSite site(double... readings) {
-    if (readings[NIGHT_STEP] > 0) {
-      readings[NIGHT_STEP] += LATE_ALLOWANCE;
+  static HardSite site(List<Double> source) {
+    var readings = new ArrayList<>(source);
+    if (readings.get(NIGHT_STEP) > 0) {
+      readings.set(NIGHT_STEP, readings.get(NIGHT_STEP) + LATE_ALLOWANCE);
     }
     int step = 0;
-    Risk risk = risk(readings[0]);
-    for (int i = 1; i < readings.length; i++) {
-      double value = readings[i];
+    Risk risk = risk(readings.get(0));
+    for (int i = 1; i < readings.size(); i++) {
+      double value = readings.get(i);
       Risk candidate = risk(value);
       if (candidate.compareTo(risk) > 0
-          || (candidate == risk && Math.abs(value) > Math.abs(readings[step]))) {
+          || (candidate == risk && Math.abs(value) > Math.abs(readings.get(step)))) {
         step = i;
         risk = candidate;
       }
     }
-    return new HardSite(Arrays.stream(readings).boxed().toList(), readings[step], step, risk);
+    return new HardSite(List.copyOf(readings), readings.get(step), step, risk);
   }
 }

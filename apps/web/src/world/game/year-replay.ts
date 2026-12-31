@@ -8,6 +8,7 @@ import {
   type RivalPlan,
 } from '../../api/client';
 import { planKey, type Item, type loadCampaign } from '../world-campaign';
+import { validYearPlans } from './campaign-input';
 import { balance, advance, begin, initial } from './world-game';
 import {
   rivalPlan,
@@ -20,14 +21,16 @@ import {
   seasons,
   type Trial,
 } from './finale-state';
+import { deadline } from '../../api/reads';
 import type { Year } from './year-store';
 
 export type Source = Awaited<ReturnType<typeof loadCampaign>>;
-export const api = () =>
+export const api = (signal?: AbortSignal) =>
   createKilovistaClient(location.origin, (url, options) =>
     fetch(url, {
       ...options,
-      signal: AbortSignal.timeout(
+      signal: deadline(
+        signal ?? options?.signal ?? undefined,
         typeof url === 'string' && url.endsWith('/advice') ? 30000 : 15000,
       ),
     }),
@@ -35,8 +38,11 @@ export const api = () =>
 function settings(p: RivalPlan) {
   return { full: p.night === 'full', spread: p.timers === 'spread' };
 }
-export async function replayYear({ rules, read }: Source, y: RivalRequest) {
-  let game = { ...begin(rules, await read(planKey(initial(rules)))), seed: y.seed };
+export async function replayYear({ rules, read }: Source, y: RivalRequest, signal?: AbortSignal) {
+  if (!validYearPlans(y)) {
+    return;
+  }
+  let game = { ...begin(rules, await read(planKey(initial(rules)), signal)), seed: y.seed };
   for (const p of y.seasons) {
     const selection = {
       season: game.season,
@@ -47,7 +53,7 @@ export async function replayYear({ rules, read }: Source, y: RivalRequest) {
     if (balance(game, selection) < 0) {
       return;
     }
-    const plan = await read(planKey(selection));
+    const plan = await read(planKey(selection), signal);
     game = advance({ ...game, selection, plan, phase: 'result' }, 'next');
   }
   const trial: Trial = {
@@ -61,7 +67,8 @@ export async function replayYear({ rules, read }: Source, y: RivalRequest) {
   if (funds(trial) < 0) {
     return;
   }
-  trial.summary = await api().getCampaignFinale(keyOf(trial), y.seed);
+  trial.summary = await api(signal).getCampaignFinale(keyOf(trial), y.seed);
+  signal?.throwIfAborted();
   return { game, trial: finish(trial) };
 }
 
@@ -121,8 +128,8 @@ function largestGroup(saved: number[], without: string) {
     .filter((g) => g.days.length > 5 && g.days.length * 2 >= saved.length)
     .sort((a, b) => b.days.length - a.days.length)[0];
 }
-export async function challengeTrial(trial: Trial) {
-  const client = api();
+export async function challengeTrial(trial: Trial, signal?: AbortSignal) {
+  const client = api(signal);
   return {
     ...finish(trial),
     effects: await effects(trial, (key) => client.getCampaignFinale(key, trial.seed)),

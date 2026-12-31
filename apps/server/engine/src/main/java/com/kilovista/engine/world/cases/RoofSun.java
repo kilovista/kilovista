@@ -17,6 +17,7 @@ import com.kilovista.engine.pv.PvSpaGeometry;
 import com.kilovista.engine.pv.PvWeatherSample;
 import com.kilovista.engine.world.ClearSky;
 import com.kilovista.engine.world.Season;
+import com.kilovista.engine.world.WorldDay;
 import com.kilovista.engine.world.WorldTime;
 import com.kilovista.engine.world.cases.RoofCase.Direction;
 import java.util.List;
@@ -24,6 +25,10 @@ import java.util.stream.IntStream;
 
 /** Per kWp, with independent strings feeding one inverter. */
 record RoofSun(PvSolarPosition sun, PvWeatherSample weather) {
+
+  private static final PvSite SITE = new PvSite(52, 21, 100);
+
+  private static final double MODULE_WIND_MPS = 2;
 
   private static final PvResolvedProfile PROFILE =
       new PvResolvedProfile(
@@ -50,12 +55,15 @@ record RoofSun(PvSolarPosition sun, PvWeatherSample weather) {
   }
 
   static List<RoofSun> day(Season season, double scale) {
-    return IntStream.range(0, 96).mapToObj(i -> quarter(season, i, scale)).toList();
+    var clearDay = season.draw(2026, 3);
+    return IntStream.range(0, WorldTime.STEPS)
+        .mapToObj(i -> quarter(season, clearDay, i, scale))
+        .toList();
   }
 
-  private static RoofSun quarter(Season season, int i, double scale) {
+  private static RoofSun quarter(Season season, WorldDay clearDay, int i, double scale) {
     var instant = season.start().plusSeconds((2L * i + 1) * WorldTime.STEP_MINUTES * 30);
-    var position = PvSpaGeometry.evaluate(new PvSite(52, 21, 100), instant, PROFILE.deltaT());
+    var position = PvSpaGeometry.evaluate(SITE, instant, PROFILE.deltaT());
     double cosine = StrictMath.cos(StrictMath.toRadians(position.zenithDegrees()));
     int day = instant.atZone(WorldTime.ZONE).getDayOfYear();
     double extra = 1353 * (1 + .033 * StrictMath.cos(2 * Math.PI * day / 365));
@@ -70,8 +78,8 @@ record RoofSun(PvSolarPosition sun, PvWeatherSample weather) {
             dni * scale,
             (ghi - dni * cosine) * scale,
             ghi * scale,
-            season.outdoorC(i, season.draw(2026, 3)),
-            2);
+            season.outdoorC(i, clearDay),
+            MODULE_WIND_MPS);
     return new RoofSun(position, sample);
   }
 

@@ -77,7 +77,7 @@ export function NightBoard({ game }: { game: Session }) {
     <div className="night-board" data-won={phase === 'result' && game.stars === 3}>
       <b>
         <UiIcon name="moon" />
-        {t('cases.nurse.year', { n: year.length })}
+        {t('cases.nurse.year', { count: year.length })}
       </b>
       <canvas ref={canvas} aria-hidden="true" />
       <span ref={good} />

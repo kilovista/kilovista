@@ -2,23 +2,43 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import net.ltgt.gradle.errorprone.errorprone
+import org.gradle.testing.jacoco.tasks.JacocoReportBase
 
 plugins {
     `java-library`
 }
 
+val tools = sourceSets.create("tools")
+val jackson = "tools.jackson.core:jackson-databind:3.1.9"
 dependencies {
-    implementation("tools.jackson.core:jackson-databind:3.1.5")
+    add(tools.implementationConfigurationName, sourceSets.main.get().output)
+    add(tools.implementationConfigurationName, jackson)
+    testImplementation(tools.output)
+    testImplementation(jackson)
 }
 
 sourceSets.test {
     resources.srcDir(rootProject.file("validation/cases"))
 }
 
+// The offline commands still count towards the same coverage limits as the engine.
+tasks.withType<JacocoReportBase>().configureEach {
+    additionalClassDirs.from(tools.output.classesDirs)
+    additionalSourceDirs.from(tools.allJava.srcDirs)
+}
+
+tasks.test {
+    // Both offline generators are checked against the exact profiles shipped to browsers.
+    inputs.files(
+        rootProject.file("apps/web/src/world/data/world-preview.json"),
+        rootProject.file("apps/web/src/world/data/world-district.json"),
+    ).withPropertyName("bundledDays").withPathSensitivity(PathSensitivity.NAME_ONLY)
+}
+
 tasks.register<JavaExec>("worldPreview") {
     description = "Generate the Estate A profiles for the web app"
     group = "verification"
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = tools.runtimeClasspath
     mainClass.set("com.kilovista.engine.world.WorldPreviewOffline")
     args(rootProject.file("apps/web/src/world/data").absolutePath)
 }
@@ -26,7 +46,7 @@ tasks.register<JavaExec>("worldPreview") {
 tasks.register<JavaExec>("worldDistrictPreview") {
     description = "Generate the nine bundled Riverside runs"
     group = "verification"
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = tools.runtimeClasspath
     mainClass.set("com.kilovista.engine.world.district.WorldDistrictPreviewOffline")
     args(rootProject.file("apps/web/src/world/data").absolutePath)
 }
@@ -34,7 +54,7 @@ tasks.register<JavaExec>("worldDistrictPreview") {
 tasks.register<JavaExec>("worldCampaignTable") {
     description = "Enumerate affordable Riverside campaign plans"
     group = "verification"
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = tools.runtimeClasspath
     mainClass.set("com.kilovista.engine.world.district.WorldCampaignTable")
     val table = rootProject.layout.buildDirectory.file("world-campaign/plan-table.md")
     args(table.get().asFile.absolutePath)
@@ -44,7 +64,7 @@ tasks.register<JavaExec>("worldCampaignTable") {
 tasks.register<JavaExec>("caseTable") {
     description = "Compare every sharing rule and start hour for Block C"
     group = "verification"
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = tools.runtimeClasspath
     mainClass.set("com.kilovista.engine.world.cases.BlockTable")
     val table = rootProject.layout.buildDirectory.file("world-cases/block-table.md")
     outputs.file(table)
@@ -54,7 +74,7 @@ tasks.register<JavaExec>("caseTable") {
 tasks.register<JavaExec>("frostTable") {
     description = "Compare every preheating choice before the frost"
     group = "verification"
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = tools.runtimeClasspath
     mainClass.set("com.kilovista.engine.world.cases.FrostTable")
     val table = rootProject.layout.buildDirectory.file("world-cases/frost-table.md")
     outputs.file(table)
@@ -64,7 +84,7 @@ tasks.register<JavaExec>("frostTable") {
 tasks.register<JavaExec>("roofTable") {
     description = "Compare roof directions and panel counts"
     group = "verification"
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = tools.runtimeClasspath
     mainClass.set("com.kilovista.engine.world.cases.RoofTable")
     val table = rootProject.layout.buildDirectory.file("world-cases/roof-table.md")
     outputs.file(table)
@@ -74,7 +94,7 @@ tasks.register<JavaExec>("roofTable") {
 tasks.register<JavaExec>("quarterTable") {
     description = "Compare bakery charging times and power orders"
     group = "verification"
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = tools.runtimeClasspath
     mainClass.set("com.kilovista.engine.world.cases.QuarterTable")
     val table = rootProject.layout.buildDirectory.file("world-cases/quarter-table.md")
     outputs.file(table)
@@ -84,7 +104,7 @@ tasks.register<JavaExec>("quarterTable") {
 tasks.register<JavaExec>("lateTable") {
     description = "Compare nightly charging rules for the Riverside nurse"
     group = "verification"
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = tools.runtimeClasspath
     mainClass.set("com.kilovista.engine.world.cases.LateTable")
     val table = rootProject.layout.buildDirectory.file("world-cases/late-table.md")
     outputs.file(table)

@@ -9,7 +9,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.IntStream;
 
-/** Balanced lossless LinDistFlow for transformer, feeders and individual house services. */
+/**
+ * Balanced lossless grid. Check positive squared voltage with LinDistFlow. Current ratios use
+ * nominal phase voltage at every service and feeder, regardless of that estimated drop.
+ */
 public final class RadialGrid {
   private static final double VOLTAGE = 230;
 
@@ -55,7 +58,7 @@ public final class RadialGrid {
     }
     return new Reading(
         watts,
-        finite(Math.hypot(watts, reactive) / transformerVa),
+        finite(StrictMath.hypot(watts, reactive) / transformerVa),
         List.copyOf(feeders.ratios),
         List.copyOf(services.ratios));
   }
@@ -64,7 +67,12 @@ public final class RadialGrid {
       double transformerW,
       double transformerRatio,
       List<Double> feederRatios,
-      List<Double> serviceRatios) {}
+      List<Double> serviceRatios) {
+    public Reading {
+      feederRatios = List.copyOf(feederRatios);
+      serviceRatios = List.copyOf(serviceRatios);
+    }
+  }
 
   private static final class Lines {
     private final double[] w;
@@ -89,7 +97,7 @@ public final class RadialGrid {
 
     void drop(int index, double parentSquared, double r, double x, double ratingA) {
       squared[index] = positive(parentSquared - 2 * (r * w[index] + x * reactiveVar[index]) / 3);
-      double current = Math.hypot(w[index] / 3, reactiveVar[index] / 3) / VOLTAGE;
+      double current = StrictMath.hypot(w[index] / 3, reactiveVar[index] / 3) / VOLTAGE;
       ratios.set(index, finite(current / ratingA));
     }
   }

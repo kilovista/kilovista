@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { useInstanceCapacity } from '../scene-geometry';
 import { useThree } from '@react-three/fiber';
 import { interpolate, useDisplay } from '../display-clock';
 import { useLayoutEffect, useRef, useMemo } from 'react';
@@ -192,14 +193,24 @@ function Surface({
   sunlight: number;
   fragment: string | undefined;
 }) {
+  const ref = useRef<ShaderMaterial>(null);
+  const uniforms = useMemo(() => ({ sunlight: { value: 1 }, emission: { value: 1 } }), []);
+  const invalidate = useThree((state) => state.invalidate);
+  const intensity = shadow ? 1 : emission(sunlight, lights);
+  useLayoutEffect(() => {
+    const shader = ref.current;
+    if (shader) {
+      shader.uniforms.sunlight!.value = sunlight;
+      shader.uniforms.emission!.value = intensity;
+      invalidate();
+    }
+  }, [invalidate, sunlight, intensity]);
   return kind === 'lit' ? (
     <meshBasicMaterial toneMapped={false} transparent={!!lights} opacity={lights?.[0] ?? 1} />
   ) : (
     <shaderMaterial
-      uniforms={{
-        sunlight: { value: sunlight },
-        emission: { value: shadow ? 1 : emission(sunlight, lights) },
-      }}
+      ref={ref}
+      uniforms={uniforms}
       vertexShader={vertexShader}
       fragmentShader={fragment ?? (flat ? soft : shaded)}
       transparent={flat}
@@ -219,11 +230,20 @@ export function fillInstances(mesh: InstancedMesh, parts: Part[]) {
     mesh.setMatrixAt(i, object.matrix);
     mesh.setColorAt(i, tint.setHex(color));
   });
+  mesh.count = parts.length;
   mesh.instanceMatrix.needsUpdate = true;
-  mesh.instanceColor!.needsUpdate = true;
+  if (mesh.instanceColor) {
+    mesh.instanceColor.needsUpdate = true;
+  }
 }
 
-function Batch({
+function Batch(props: Omit<React.ComponentProps<typeof Instances>, 'capacity'>) {
+  const capacity = useInstanceCapacity(props.parts.length);
+  return capacity ? <Instances key={capacity} {...props} capacity={capacity} /> : null;
+}
+
+function Instances({
+  capacity,
   transition,
   kind,
   parts,
@@ -231,6 +251,7 @@ function Batch({
   children,
   fragment,
 }: {
+  capacity: number;
   transition: Transition | undefined;
   kind: keyof Model;
   parts: Part[];
@@ -239,17 +260,22 @@ function Batch({
   children?: React.ReactNode;
 }) {
   const ref = useRef<InstancedMesh>(null);
+  const invalidate = useThree((state) => state.invalidate);
   useLayoutEffect(() => {
-    const mesh = ref.current!;
-    fillInstances(mesh, parts);
-  }, [parts]);
+    const mesh = ref.current;
+    if (mesh) {
+      fillInstances(mesh, parts);
+      invalidate();
+    }
+  }, [parts, invalidate]);
   useBatchLight(ref, kind, parts, transition, sunlight);
   const flat = ['glow', 'pools', 'shade'].includes(kind);
   const shadow = kind === 'shade';
   return (
     <instancedMesh
       ref={ref}
-      args={[undefined, undefined, parts.length]}
+      args={[undefined, undefined, capacity]}
+      visible={parts.length > 0}
       frustumCulled={false}
       renderOrder={shadow ? -2 : 0}
     >
@@ -272,21 +298,18 @@ export function Batches({
   treeShader?: string;
   solidGeometry?: React.ReactNode;
 }) {
-  return (Object.keys(parts) as (keyof Model)[]).map(
-    (kind) =>
-      parts[kind].length > 0 && (
-        <Batch
-          transition={transition}
-          fragment={kind === 'trees' ? treeShader : undefined}
-          key={kind}
-          kind={kind}
-          parts={parts[kind]}
-          sunlight={sunlight}
-        >
-          {kind === 'solid' ? solidGeometry : undefined}
-        </Batch>
-      ),
-  );
+  return (Object.keys(parts) as (keyof Model)[]).map((kind) => (
+    <Batch
+      transition={transition}
+      fragment={kind === 'trees' ? treeShader : undefined}
+      key={kind}
+      kind={kind}
+      parts={parts[kind]}
+      sunlight={sunlight}
+    >
+      {kind === 'solid' ? solidGeometry : undefined}
+    </Batch>
+  ));
 }
 
 export function shadow(m: Model, x: number, z: number, w: number, d = w) {

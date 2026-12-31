@@ -53,9 +53,13 @@ public record WorldRun(
   }
 
   public static WorldRun simulate(WorldEstate estate, WorldScenario scenario) {
+    return simulate(estate, scenario, Season.AUTUMN);
+  }
+
+  public static WorldRun simulate(WorldEstate estate, WorldScenario scenario, Season season) {
     var houses = estate.houses();
     var schedule = new WorldSchedule(houses, estate.nightCarCount(scenario.nightShare()), scenario);
-    return run(estate, scenario, schedule, WorldTime.START);
+    return run(estate, scenario, schedule, season.start());
   }
 
   public WorldRun replay(WorldEstate estate, Season season, WorldDay day) {
@@ -79,19 +83,53 @@ public record WorldRun(
             houses.stream().map(WorldEstate.House::feeder).toList(),
             WorldEstate.TRANSFORMER_KVA * 1000.0);
     var steps = new ArrayList<Step>(WorldTime.STEPS);
-    var costs = new double[houses.size()];
     for (int step = 0; step < WorldTime.STEPS; step++) {
-      var reading = readStep(houses, schedule, batteries, grid, step, start);
+      var reading = readStep(houses, schedule::chargingW, batteries, grid, step, start);
       batteries = reading.endSocWh();
       steps.add(reading);
-      bill(costs, reading.houses(), WorldTime.ratePerKwh(step));
+    }
+    return settle(scenario, steps, carResults(schedule.finalPlans()), schedule.dayRateFallbacks());
+  }
+
+  @FunctionalInterface
+  public interface NightCharging {
+    double chargingW(int house, int step);
+  }
+
+  /** Settle moved blocks against the new PV overlap. Battery state can change through noon. */
+  public WorldRun rescheduleNight(WorldEstate estate, int kva, NightCharging night) {
+    var houses = estate.houses();
+    var grid =
+        new RadialGrid(
+            estate.feederCount(),
+            houses.stream().map(WorldEstate.House::feeder).toList(),
+            kva * 1000.0);
+    var updated = new ArrayList<>(steps);
+    var batteries = steps.get(WorldTime.NIGHT_STEP - 1).endSocWh();
+    int end = scenario.batteryShare() == 0 ? WorldTime.DAY_STEP : WorldTime.STEPS;
+    NightCharging original =
+        (house, step) -> steps.get(step).houses().get(house).power().chargingW();
+    for (int step = WorldTime.NIGHT_STEP; step < end; step++) {
+      var plan = step < WorldTime.DAY_STEP ? night : original;
+      var reading = readStep(houses, plan, batteries, grid, step, steps.getFirst().start());
+      updated.set(step, reading);
+      batteries = reading.endSocWh();
+    }
+    return settle(scenario, updated, cars, dayRateFallbacks);
+  }
+
+  private static WorldRun settle(
+      WorldScenario scenario, List<Step> steps, List<CarResult> cars, int fallbacks) {
+    var costs = new double[steps.getFirst().houses().size()];
+    for (int step = 0; step < steps.size(); step++) {
+      bill(costs, steps.get(step).houses(), WorldTime.ratePerKwh(step));
     }
     var houseCosts = IntStream.range(0, costs.length).mapToObj(index -> costs[index]).toList();
     return new WorldRun(
         scenario,
         steps,
-        carResults(schedule.finalPlans()),
-        schedule.dayRateFallbacks(),
+        cars,
+        fallbacks,
         peak(steps.subList(0, WorldTime.NIGHT_STEP)),
         peak(steps.subList(WorldTime.NIGHT_STEP, steps.size())),
         houseCosts,
@@ -100,7 +138,7 @@ public record WorldRun(
 
   private static Step readStep(
       List<WorldEstate.House> houses,
-      WorldSchedule schedule,
+      NightCharging schedule,
       List<OptionalDouble> batteries,
       RadialGrid grid,
       int step,
@@ -160,7 +198,7 @@ public record WorldRun(
   }
 
   static CarResult carResult(int houseId, WorldCharging plan) {
-    double deliveredWh = plan.deliveredWh(plan.car().departure());
+    double deliveredWh = plan.deliveredWh(plan.car().departureStep());
     return new CarResult(
         houseId,
         plan.policy() == WorldCharging.Policy.NIGHT_START,

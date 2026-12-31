@@ -20,6 +20,22 @@ describe.runIf(webUrl)('shared entry shell', () => {
     await browser?.close();
   });
 
+  test('can reload after a failed district download', async () => {
+    await withPage(browser, {}, async (page) => {
+      const profiles = '**/profiles-*.js';
+      // Block both the preload and the import until the player retries.
+      await page.route(profiles, (route) => route.abort());
+      await page.goto(webUrl!, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('alert').waitFor({ timeout: 5000 });
+      const reload = page.getByRole('button', { name: 'Reload page' });
+      expect(await reload.isVisible()).toBe(true);
+      await page.unroute(profiles);
+      await reload.click();
+      await page.getByRole('heading', { name: 'Riverside', exact: true }).waitFor();
+      expect(await page.getByRole('alert').count()).toBe(0);
+    });
+  });
+
   test('settings fit at 320 px and keep keyboard focus until Escape', async () => {
     await withPage(
       browser,

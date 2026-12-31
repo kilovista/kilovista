@@ -3,12 +3,15 @@
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AppErrorBoundary } from './navigation/AppErrorBoundary';
 import { EntryRoutes } from './navigation/EntryRoutes';
 import './i18n';
 import './ui/Controls.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <EntryRoutes />
+    <AppErrorBoundary>
+      <EntryRoutes />
+    </AppErrorBoundary>
   </StrictMode>,
 );

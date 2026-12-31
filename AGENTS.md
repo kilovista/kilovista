@@ -5,6 +5,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # Repository guidelines
 
+Read the [project goals for reviewers and agents](docs/development.md#project-goals-for-reviewers-and-agents).
 See [setup](README.md) and [development](docs/development.md).
 
 Keep the Java engine independent of Spring, HTTP, persistence and rendering.

@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.kilovista.engine.RandomCases;
 import com.kilovista.engine.RandomCases.IntRange;
 import com.kilovista.engine.world.Campaign;
+import com.kilovista.engine.world.PowerSeries;
 import com.kilovista.engine.world.Season;
 import com.kilovista.engine.world.WorldRun;
 import com.kilovista.engine.world.WorldTime;
@@ -52,7 +53,7 @@ class CampaignTest {
       loads[i] = new Load(random.nextDouble(-500000, 600000), random.nextDouble(250000));
       before = Math.max(before, loads[i].relative(0, 400, reverse));
     }
-    var battery = WorldCampaignTable.BATTERY;
+    var battery = CampaignRules.BATTERY;
     var plan = battery.schedule(loads);
     double start = CommunityBattery.initialWh(plan);
     double soc = start;
@@ -74,25 +75,25 @@ class CampaignTest {
   @RandomCases(tries = 100, seed = 20261111L)
   void measuredDispatch(long seed, @IntRange(min = 0, max = 94) int k) {
     var random = new Random(seed);
-    var battery = WorldCampaignTable.BATTERY;
+    var battery = CampaignRules.BATTERY;
     var forecast = randomLoads(random);
-    var plan = battery.plan(forecast);
+    var plan = battery.plan(List.of(forecast));
     assertArrayEquals(
-        plan.scheduled(),
-        battery.follow(plan, forecast).watts(),
+        plan.scheduled().toArray(),
+        battery.follow(plan, List.of(forecast)).watts().toArray(),
         1e-6,
         "Tracking reproduces the forecast");
     var actual = randomLoads(random);
-    var run = battery.follow(plan, actual);
+    var run = battery.follow(plan, List.of(actual));
     var edited = randomLoads(random);
     System.arraycopy(actual, 0, edited, 0, k + 1);
-    var changed = battery.follow(plan, edited);
+    var changed = battery.follow(plan, List.of(edited));
     double soc = plan.startWh();
     double cost = 0;
     for (int i = 0; i < actual.length; i++) {
-      double watts = run.watts()[i];
+      double watts = run.watts().at(i);
       if (i <= k) {
-        assertEquals(watts, changed.watts()[i], "Causal prefix");
+        assertEquals(watts, changed.watts().at(i), "Causal prefix");
       }
       assertTrue(Math.abs(watts) <= battery.kw() * 1000 + 1e-6, "AC power");
       soc += watts * .25 * (watts > 0 ? Math.sqrt(.9) : 1 / Math.sqrt(.9));
@@ -116,7 +117,7 @@ class CampaignTest {
   @RandomCases(tries = 8, seed = 20261109L)
   void onlyEstateFlowsReachMeters(Season season, boolean estateA) {
     var settings = new Settings(season, 0, true, false);
-    var battery = WorldCampaignTable.BATTERY;
+    var battery = CampaignRules.BATTERY;
     var plan = battery.plan(loads(settings, estateA, 0));
     double cost = 0;
     for (int draw = 1; draw <= 3; draw++) {
@@ -128,14 +129,14 @@ class CampaignTest {
     assertEquals(result.energy() + cost, result.bill(), 1e-8, "Battery cost");
   }
 
-  private static Load[] loads(Settings settings, boolean estateA, int draw) {
+  private static List<Load> loads(Settings settings, boolean estateA, int draw) {
     return settings.simulate(2026, draw).steps().stream()
         .map(
             step -> {
               var estate = estateA ? step.estateA() : step.estateB();
               return new Load(estate.transformerW(), DistrictGrid.baseW(estate));
             })
-        .toArray(Load[]::new);
+        .toList();
   }
 
   @RandomCases(tries = 25, seed = 20261110L)
@@ -148,7 +149,7 @@ class CampaignTest {
       boolean b = index >= boughtB;
       index++;
       int owned = (a ? CampaignPhysics.LARGE_A : 0) | (b ? CampaignPhysics.LARGE_B : 0);
-      var result = physics.evaluate(season, owned, true, false, WorldCampaignTable.BATTERY);
+      var result = physics.evaluate(season, owned, true, false, CampaignRules.BATTERY);
       int houses = (a ? 80 : 0) + (b ? 60 : 0);
       assertEquals(houses * 40, result.network(), "One seasonal payment per affected house");
       assertEquals(result.energy() + result.network(), result.bill(), 1e-8, "Network charge");
@@ -168,12 +169,12 @@ class CampaignTest {
       loads[i] = new Load(demand - solar[i], demand);
       battery[i] = random.nextDouble(-Math.min(demand, 100000), 100000);
     }
-    var run = new CommunityBattery.Run(battery, 0);
-    var flow = SiteFlow.dispatch(run, loads, solar, depth, 280000);
+    var run = new CommunityBattery.Run(new PowerSeries(battery), 0);
+    var flow = SiteFlow.dispatch(run, List.of(loads), new PowerSeries(solar), depth, 280000);
     double energy = 0;
     double lost = 0;
     for (int i = 0; i < 96; i++) {
-      double cut = flow.delta()[i] - battery[i];
+      double cut = flow.delta().at(i) - battery[i];
       checkTrim(loads[i], battery[i], solar[i], depth, cut);
       energy += cut / 4000;
       lost -= WorldRun.meterCost(-cut, WorldTime.ratePerKwh(i));
@@ -184,9 +185,10 @@ class CampaignTest {
       loads[i] = new Load(0, 0);
       solar[i] = 0;
     }
-    var changed = SiteFlow.dispatch(run, loads, solar, depth, 280000);
+    var changed = SiteFlow.dispatch(run, List.of(loads), new PowerSeries(solar), depth, 280000);
     for (int i = 0; i <= k; i++) {
-      assertEquals(flow.delta()[i], changed.delta()[i], "Future solar cannot affect dispatch");
+      assertEquals(
+          flow.delta().at(i), changed.delta().at(i), "Future solar cannot affect dispatch");
     }
   }
 
@@ -210,7 +212,7 @@ class CampaignTest {
 
   @Test
   void partialCycleFlattensSmallPeak() {
-    var flows = WorldCampaignTable.BATTERY.schedule(new Load(1000, 0), new Load(0, 0));
+    var flows = CampaignRules.BATTERY.schedule(new Load(1000, 0), new Load(0, 0));
     assertAll(
         () -> assertEquals(1000 + flows[0], flows[1], 1e-8, "Equal net loads"),
         () -> assertEquals(-flows[0], flows[1] * .9, 1e-8, "Partial cycle losses"));
@@ -260,7 +262,7 @@ class CampaignTest {
   void coldSnapOverridesSafeForecast() {
     var outcome =
         new CampaignPhysics(2026)
-            .evaluate(Season.WINTER, CampaignPhysics.BOTH, true, false, WorldCampaignTable.BATTERY);
+            .evaluate(Season.WINTER, CampaignPhysics.BOTH, true, false, CampaignRules.BATTERY);
     var cold = new Settings(Season.WINTER, CampaignPhysics.BOTH, true, false).simulate(2026, 2);
     assertAll(
         () -> assertEquals(cold.worstRelativeLoading(), outcome.worst(), 1e-10, "Worst draw"),
@@ -272,7 +274,7 @@ class CampaignTest {
 
   @Test
   void reserveAfterFeesAndCarry() {
-    var prices = WorldCampaignTable.PRICES;
+    var prices = CampaignRules.PRICES;
     var choice =
         new Choice(
             0,
@@ -338,22 +340,20 @@ class CampaignTest {
     assertTrue(robustness.held(), robustness.detail());
     var variants = first.variations();
     assertEquals(
-        10,
-        WorldCampaignTable.PRICES.neighbours().stream().distinct().count(),
-        "Two changes per price");
+        10, CampaignRules.PRICES.neighbours().stream().distinct().count(), "Two changes per price");
     assertTrue(
         variants.stream().allMatch(CampaignSearch::paced),
         "purchase pacing survives every price change");
     assertTrue(
         variants.stream().allMatch(CampaignSearch::diverse),
         "equipment diversity survives every price change");
-    var prices = WorldCampaignTable.PRICES;
+    var prices = CampaignRules.PRICES;
     assertTrue(prices.first() <= 2 * prices.later(), "Income cap");
     assertTrue(prices.fee() >= 1 && prices.fee() * 5 <= prices.coordination(), "Cheap spread");
   }
 
   private static CampaignSearch search() {
-    return new CampaignSearch(
-        new CampaignPhysics(2026), WorldCampaignTable.PRICES, WorldCampaignTable.BATTERY);
+    return CampaignSearch.analyze(
+        new CampaignPhysics(2026), CampaignRules.PRICES, CampaignRules.BATTERY);
   }
 }

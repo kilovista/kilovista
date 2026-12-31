@@ -1,0 +1,26 @@
+{
+  "income": [88, 47, 47, 47],
+  "prices": {"CA":30, "CB":30, "BA":30, "BB":30, "BS":30, "TA":50, "TB":50, "IA":50, "IB":50},
+  "extra": {"TS":120, "WA":60, "WB":60},
+  "reserve": 2,
+  "spreadFee": 2,
+  "grant": 140,
+  "finaleFee": 8,
+  "valid": [
+    {"plans":["sync","sync","sync","sync","sync"], "cash":[88,135,182,229,369]},
+    {"plans":["spread-CA","sync-CA-CB","sync-CA-CB-IA","sync-CA-CB-IA-TB","sync-CA-CB-IA-TB-TS-WA"], "cash":[56,73,70,67,27]},
+    {"plans":["spread-BA-TA","spread-BA-TA","spread-BA-TA-BS","spread-BA-TA-BS-IB","spread-BA-TA-BS-IB-BB-WA-WB"], "cash":[6,51,66,61,43]},
+    {"plans":["sync-BA-IA","sync-BA-IA-TB","sync-BA-IA-TB-IB","spread-BA-IA-TB-IB-BB","spread-BA-IA-TB-IB-BB-TS"], "cash":[8,5,2,17,29]},
+    {"plans":["sync","sync","sync","sync","spread-CA-BA-BB-BS-TS-WA-WB"], "cash":[88,135,182,229,1]}
+  ],
+  "invalid": [
+    {"plans":["sync-TA-TB","sync-TA-TB","sync-TA-TB","sync-TA-TB","sync-TA-TB"], "field":"AUTUMN"},
+    {"plans":["sync-TS","sync-TS","sync-TS","sync-TS","sync-TS"], "field":"AUTUMN"},
+    {"plans":["sync-BA","sync","sync","sync","sync"], "field":"WINTER"},
+    {"plans":["sync","sync","spread-BA-BA","sync-BA","sync-BA"], "field":"SPRING"},
+    {"plans":["sync","sync","sync","spread-CA-CB","sync-CA-CB"], "field":"SUMMER"},
+    {"plans":["sync","sync","sync","sync-BB","sync"], "field":"FINALE"},
+    {"plans":["sync","sync","sync","sync","sync-ZZ"], "field":"FINALE"},
+    {"plans":["spread","sync","sync","sync","spread-CA-BA-BB-BS-TS-WA-WB"], "field":"FINALE"}
+  ]
+}

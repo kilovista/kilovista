@@ -164,6 +164,13 @@ for (const language of ['en', 'pl'] as const) {
         : 'Year 3 keeps 22 more days safe.',
     );
     const credit = { item: 'IA', days: Array<number>(64).fill(1), season: 'WINTER' as const };
+    const single = { ...result, credit: { ...credit, days: [1] } };
+    expect(comparisonText(labels, single, true).credit).toBe(
+      language === 'pl' ? 'Falowniki A ratują 1 zimową noc.' : 'Inverters A save 1 winter night.',
+    );
+    expect(comparisonText(labels, single, false).credit).toBe(
+      language === 'pl' ? 'Falowniki A ratują 1 zimowy dzień.' : 'Inverters A save 1 winter day.',
+    );
     expect(comparisonText(labels, { ...result, credit }, true).credit).toBe(
       language === 'pl'
         ? 'Falowniki A ratują 64 zimowe noce.'

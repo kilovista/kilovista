@@ -6,6 +6,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useId,
   useRef,
   useState,
   type PointerEvent,
@@ -184,14 +185,17 @@ function useBoardCanvas(
   const start = useRef<number>(undefined);
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
-    const canvas = ref.current!;
-    const ctx = canvas.getContext('2d')!;
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) {
+      return;
+    }
     const style = getComputedStyle(canvas);
-    start.current ??= performance.now();
+    const began = (start.current ??= performance.now());
     let frame = 0;
     const animate = layout && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     function paint(ctx: CanvasRenderingContext2D) {
-      const progress = animate ? Math.min(1, (performance.now() - start.current!) / 900) : 1;
+      const progress = animate ? Math.min(1, (performance.now() - began) / 900) : 1;
       ctx.setTransform(24, 0, 0, 24, 0, 0);
       ctx.clearRect(0, 0, width, height);
       for (let i = 0; i < days.length; i++) {
@@ -261,7 +265,7 @@ function usePicker(
     if (e.pointerType === 'touch') {
       zoom({
         left: Math.max(0, Math.min(innerWidth - 220, e.clientX - 110)),
-        top: e.clientY - 155,
+        top: e.clientY < 155 ? e.clientY + 20 : e.clientY - 155,
       });
     }
     return i;
@@ -281,6 +285,8 @@ export function DayBoard({
   gold,
 }: BoardProps) {
   const { t } = useTranslation('world');
+  const directions = useId();
+  const touch = useRef<{ id: number; started: number }>(undefined);
   const board = useLayout(layout);
   const { width, height, point, indexAt } = board;
 
@@ -306,6 +312,11 @@ export function DayBoard({
           ))}
         <canvas ref={ref} width={width * 24} height={height * 24} aria-hidden="true" />
         {done && inspect && (
+          <span className="world-sr-only" id={directions}>
+            {t('future.navigation')}
+          </span>
+        )}
+        {done && inspect && (
           <button
             type="button"
             className="future-picker"
@@ -315,6 +326,8 @@ export function DayBoard({
               }
             }}
             aria-label={name(current)}
+            aria-describedby={directions}
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space"
             onFocus={() => select(current)}
             onBlur={() => {
               if (layout) {
@@ -322,11 +335,18 @@ export function DayBoard({
               }
             }}
             onPointerLeave={(e) => {
-              if ((layout || document.activeElement !== e.currentTarget) && !e.buttons) {
+              if (
+                e.pointerType !== 'touch' &&
+                (layout || document.activeElement !== e.currentTarget) &&
+                !e.buttons
+              ) {
                 select(undefined);
               }
             }}
             onPointerDown={(e) => {
+              if (e.pointerType === 'touch') {
+                touch.current = { id: e.pointerId, started: performance.now() };
+              }
               e.currentTarget.setPointerCapture(e.pointerId);
               pick(e);
             }}
@@ -335,11 +355,25 @@ export function DayBoard({
                 pick(e);
               }
             }}
-            onPointerCancel={() => zoom(undefined)}
+            onContextMenu={(e) => {
+              if (touch.current) {
+                e.preventDefault();
+              }
+            }}
+            onPointerCancel={() => {
+              touch.current = undefined;
+              zoom(undefined);
+            }}
             onPointerUp={(e) => {
               const i = pick(e);
+              const held =
+                e.pointerType === 'touch' &&
+                (!touch.current ||
+                  touch.current.id !== e.pointerId ||
+                  performance.now() - touch.current.started >= 450);
+              touch.current = undefined;
               zoom(undefined);
-              if (i !== undefined) {
+              if (!held && i !== undefined) {
                 inspect(i + 1);
               }
             }}

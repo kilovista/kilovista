@@ -10,6 +10,14 @@ samples clear-sky light at the midpoint of each quarter hour and splits it into
 direct and diffuse parts with the Boland model. For a split roof,
 it averages east and west DC power before applying the inverter curve.
 
+The synthetic weather generator and the panel model have separate roles.
+`ClearSky` supplies the same rounded global horizontal irradiance used in the
+game, with its simplified UTC solar cycle. SPA supplies the angle for the
+Boland split and for each panel. The extraterrestrial reference follows
+the Warsaw calendar. Above 87° zenith the model assigns all light to diffuse
+irradiance. Summer uses the clear stress day, 2 K below the mean daily
+temperature curve. These choices keep the roof puzzle reproducible.
+
 ## Solar position
 
 `PvSpaGeometry` uses the SPA equations for geometric zenith and azimuth clockwise
@@ -71,6 +79,13 @@ may produce more than the STC rating. The four resolved DC loss fractions apply
 as a product of retained fractions after the temperature calculation. They do
 not reduce the irradiance used for heating. No additional default loss applies.
 The output gives cell temperature, ideal DC and DC after losses.
+
+The wind in `PvWeatherSample` is the effective speed for the heat-loss
+profile. The roof case supplies 2 m/s directly at module height. The
+PVWatts reference weather supplies speed at 9.144 m. Its Java fixture
+reader and Python reproduction both multiply that value by
+`(2 / 9.144)^0.2` to obtain the 2 m input. The DC stage uses the resolved
+value once.
 
 With ambient temperature `Ta`, wind speed `v`, heat-loss coefficients `u0`
 and `u1`, and power temperature coefficient `gamma`, the calculation is

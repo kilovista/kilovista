@@ -3,7 +3,7 @@
 
 import { LiveNumber, useLiveNumbers } from '../../ui/LiveNumber';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { useFrame, extend } from '@react-three/fiber';
+import { useThree, extend } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { UiIcon } from '../../ui/UiIcon';
 import { CaseCanvas } from './CaseCanvas';
@@ -26,11 +26,13 @@ function Street({ game, ready }: Props & { ready: () => void }) {
   const { m, light, sunlight } = useMemo(() => surroundings(step), [step]);
   const next = useMemo(() => surroundings(Math.min(72, step + 1)), [step]);
   const lot = useMemo(() => parking(game.cars), [game.cars]);
-  useFrame(({ camera, size }) => {
+  const { camera, size, invalidate } = useThree();
+  useLayoutEffect(() => {
     if ('isPerspectiveCamera' in camera) {
       fit(camera, size.width, size.height);
     }
-  });
+    invalidate();
+  }, [camera, size, invalidate]);
   useLayoutEffect(ready, [ready]);
   return (
     <>

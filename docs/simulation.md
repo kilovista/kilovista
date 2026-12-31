@@ -94,6 +94,12 @@ until its need is met, so the final interval can be partial. If the block cannot
 departure, the car starts as soon as possible. The run flags that forced start and reports
 the shortfall in kWh.
 
+House and block visits count quarter-hours from the simulated noon. Both use the same
+staggered deadline and day-rate fallback. A forecast day that crosses a Warsaw clock
+change is invalid because the model requires exactly 96 quarters. The district pass moves
+only intact night blocks. It settles the resulting meter readings again, including solar
+generation before 06:00 and any changes to stored energy through noon.
+
 Battery shares advance in 25% steps, rounded to the nearest house in seeded order, PV first.
 Each 5 kWh battery starts at 1 kWh, charges from local PV surplus and discharges only to
 local demand (including the car) from 16:00 until 22:00. Both directions use a 2.5 kW AC
@@ -143,12 +149,14 @@ The [case tables](development.md#change-the-rules) explain the results.
   panels per roof determine street generation. The roof samples clear-sky irradiance
   and sun position at the same quarter-hour midpoint. Campaign irradiance stays
   on its held hourly grid. The evening goal covers 17:00–20:00.
-- `QuarterCase` supplies 60 busy nights. The power goal compares the peak with the
-  selected order. Route margin uses available charging capacity. The bill includes
+- `QuarterCase` supplies 60 busy nights. The power goal compares the highest demand
+  across the whole month with the selected order. Route margin uses available charging capacity. The bill includes
   29 ordinary nights and one busy night.
 - `LateCase` supplies 25 years. Each replay uses the first night with the smallest
   energy margin, including its carried battery state. The same visit simulation
-  records the replay. The annual connection peak can belong to a different night.
+  records the replay using the same house and trip assumptions. A shortage is
+  attributed to the call or to the 06:00 departure, whichever left less energy.
+  The annual connection peak can belong to a different night.
 
 The five cases after the tutorial share one screen and play for about 20 seconds.
 
@@ -262,6 +270,13 @@ season. The spread fee is 8 credits. New items are a 1,000 kVA substation (TS, 1
 and insulation that cuts heat loss to 120 W/K (WA for Estate A, WB for B, 60 credits each). A safe day requires no overload
 and every car ready. Safe counts of 850, 950 and 980 earn one, two and three stars.
 
+Second cars use separate meters without their own home batteries. New solar homes
+join the solar-first battery order. The charging ranks of second cars and new homes
+follow the original cars, so they charge on arrival at the 50% night setting.
+In the winter trial generator, the ordinary day-long offset has a floor of −2 K.
+A separate 4% draw selects an evening front from 17:00 to 22:00. The size of an
+offset never determines its duration.
+
 The finale summary reuses four seasonal forecasts. The summary and day reads
 take the same positive 31-bit seed, drawn at the start of the year.
 An overload takes precedence over a
@@ -370,7 +385,7 @@ identifies 16 minimal equipment sets. Every winner buys equipment
 in at least three seasons. The report counts how many of ten one-credit price changes
 preserve purchase timing and equipment diversity.
 
-The [margin check](../apps/server/engine/src/main/java/com/kilovista/engine/world/district/WorldCampaignTable.java)
+The [margin check](../apps/server/engine/src/tools/java/com/kilovista/engine/world/district/WorldCampaignTable.java)
 tests a tuning target of 96% of the directional limit. The highest loading
 among the cheapest minimal winners reaches 100% on seed 2026. A plan at
 the limit still earns the grid star if it stays within every limit on all draws.

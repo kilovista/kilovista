@@ -32,12 +32,7 @@ public final class CampaignTutorial {
   public static Tutorial simulate() {
     var estate = WorldEstate.generate(WorldEstate.DEFAULT_SEED, WorldEstate.DEFAULT_HOUSE_COUNT);
     var house = estate.houses().get(22);
-    var car =
-        new WorldEstate.Car(
-            WorldTime.at(ARRIVAL),
-            WorldTime.at(DEPARTURE),
-            20000,
-            house.car().orElseThrow().nightRank());
+    var car = new WorldEstate.Car(ARRIVAL, DEPARTURE, 20000, house.car().orElseThrow().nightRank());
     var trials =
         IntStream.iterate(ARRIVAL, step -> step <= 68, step -> step + 4)
             .mapToObj(step -> charge(house, car, step))
@@ -69,16 +64,15 @@ public final class CampaignTutorial {
   }
 
   private static Trial charge(WorldEstate.House house, WorldEstate.Car car, int start) {
-    var charging =
-        new WorldCharging(car, WorldCharging.Policy.NIGHT_START, WorldTime.at(start), false);
+    var charging = new WorldCharging(car, WorldCharging.Policy.NIGHT_START, start, false);
     var houseW = new ArrayList<Double>();
     var carW = new ArrayList<Double>();
     var energyWh = new ArrayList<Double>();
     double bill = 0;
     int peak = 0;
     for (int step = 0; step < WorldTime.STEPS; step++) {
-      var end = WorldTime.at(step + 1);
-      double ac = charging.meanAcW(WorldTime.at(step), end);
+      var end = step + 1;
+      double ac = charging.meanAcW(step);
       double heater = step >= HEATER_START && step < HEATER_END ? HEATER_W : 0;
       double net = house.baseW().get(step) - house.pvW().get(step) + heater + ac;
       houseW.add(net);
@@ -89,7 +83,7 @@ public final class CampaignTutorial {
         peak = step;
       }
     }
-    double delivered = charging.deliveredWh(car.departure());
+    double delivered = charging.deliveredWh(car.departureStep());
     return new Trial(
         start,
         List.copyOf(houseW),

@@ -85,7 +85,7 @@ class TrialDaysTest {
     var snap =
         IntStream.rangeClosed(1, 1000)
             .mapToObj(n -> winter.trial(1, n, CITY))
-            .filter(d -> d.offsetK() < -2)
+            .filter(d -> d.temperature().eveningOnly())
             .findFirst()
             .orElseThrow();
     for (int step = 0; step < 96; step++) {
@@ -100,21 +100,19 @@ class TrialDaysTest {
     var weather = season.trial(seed, 1, CITY);
     var more =
         new WorldDay(
-            weather.offsetK(), weather.sun(), weather.arrivalSeed(), weather.tripFactor(), 1);
+            weather.temperature(), weather.sun(), weather.arrivalSeed(), weather.tripFactor(), 1);
     var day = Day.from(replay.apply(weather));
     var later = Day.from(replay.apply(more));
     var physics = new CampaignPhysics(2026);
     var forecast = Day.from(replay.apply(season.forecast()));
     var small =
-        CampaignPlanner.readings(physics.draws(forecast, 0, WorldCampaignTable.BATTERY).apply(day));
+        CampaignPlanner.readings(physics.draws(forecast, 0, CampaignRules.BATTERY).apply(day));
     var large =
         CampaignPlanner.readings(
-            physics
-                .draws(forecast, CampaignPhysics.UPGRADES, WorldCampaignTable.BATTERY)
-                .apply(day));
-    for (int i = 0; i < day.a().length; i++) {
-      assertEquals(day.solarA()[i], later.solarA()[i], "Solar A");
-      assertEquals(day.solarB()[i], later.solarB()[i], "Solar B");
+            physics.draws(forecast, CampaignPhysics.UPGRADES, CampaignRules.BATTERY).apply(day));
+    for (int i = 0; i < day.a().size(); i++) {
+      assertEquals(day.solarA().at(i), later.solarA().at(i), "Solar A");
+      assertEquals(day.solarB().at(i), later.solarB().at(i), "Solar B");
       for (int site : List.of(0, 1)) {
         assertTrue(
             StrictMath.abs(large.get(site)[i]) <= StrictMath.abs(small.get(site)[i]),
@@ -134,11 +132,11 @@ class TrialDaysTest {
             | CampaignPhysics.INV_A;
     int target = 900;
     var plan = new FinalePhysics(FinaleEvent.CITY, season, owned, 0);
-    var controller = physics.draws(plan.forecastDay(), owned, WorldCampaignTable.BATTERY);
+    var controller = physics.draws(plan.forecastDay(), owned, CampaignRules.BATTERY);
     var single = controller.apply(plan.compact(season.trial(1, target, CITY)));
     double network = CampaignPhysics.networkCharge(owned);
     var replay = new FinalePhysics(FinaleEvent.CITY, season, owned, 0);
-    var control = physics.draws(replay.forecastDay(), owned, WorldCampaignTable.BATTERY);
+    var control = physics.draws(replay.forecastDay(), owned, CampaignRules.BATTERY);
     for (int i = 1; i <= 1000; i++) {
       var actual = control.apply(replay.compact(season.trial(1, i, CITY)));
       if (i == target) {
@@ -168,7 +166,7 @@ class TrialDaysTest {
             new WorldDay(-3.0, 1.0, 1730773906727763558L, 1.5),
             new WorldDay(
                 0.3486236082991043, 0.3357534637641429, 1105002386705814965L, 0.9435412452293864),
-            new WorldDay(-12.0, 0.4573099744334552, -8724251419805918814L, 1.0),
+            WorldDay.eveningFront(-12.0, 0.4573099744334552, -8724251419805918814L),
             new WorldDay(2.0, 1.0, 5231783712202307640L, 1.0),
             new WorldDay(
                 1.2289010781795415, 0.35453257386840215, -190164540010105846L, 0.8290659426890231),

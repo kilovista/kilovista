@@ -20,6 +20,8 @@ test('changes language, document metadata and remembers the selection', async ()
   expect(localStorage.getItem('kilovista.language')).toBe('pl');
   const trigger = screen.getByRole('button', { name: 'Ustawienia PL' });
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const panel = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+  expect(panel).toContainElement(screen.getByRole('button', { name: 'Polski' }));
   expect(screen.getByRole('button', { name: 'Polski' })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'English' }));
   await waitFor(() => expect(document.documentElement.lang).toBe('en'));

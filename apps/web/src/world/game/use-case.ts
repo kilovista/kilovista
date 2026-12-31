@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { caseId } from './case-id';
+import { deadline } from '../../api/reads';
 import { usePreferences } from '../../i18n/preferences';
 import { useEffect, useReducer, useState } from 'react';
 import { measurements, prices } from '../../ui/format';
@@ -14,18 +16,16 @@ export function useReplay(id: string) {
   const [attempt, retry] = useReducer((n: number) => n + 1, 0);
   const [answer, set] = useState<{ id: string; attempt: number; data: CaseReplay | null }>();
   useEffect(() => {
-    let current = true;
+    const request = new AbortController();
     function settle(data: CaseReplay | null) {
-      if (current) {
+      if (!request.signal.aborted) {
         set({ id, attempt, data });
       }
     }
     void createKilovistaClient(location.origin)
-      .getCase(id)
+      .getCase(id, deadline(request.signal))
       .then(settle, () => settle(null));
-    return () => {
-      current = false;
-    };
+    return () => request.abort();
   }, [id, attempt]);
   return { data: answer?.id === id && answer.attempt === attempt ? answer.data : undefined, retry };
 }
@@ -76,13 +76,13 @@ export function useCase(
 ) {
   usePreferences();
   // Annual cases use hundredths of the replay instead of quarter-hour indices.
-  const annual = data.id === 'nurse-on-call';
+  const annual = data.id === caseId.nurse;
   const length = annual ? 100 : data.endStep - data.startStep;
   const [state, send] = useReducer(
     (s: State, a: Action) => {
       const next = advance(s, a, length);
       if (a === 'again') {
-        const last = data.choices.find((c) => c.positions.every((p, i) => p === s.positions[i]))!;
+        const last = data.choices.find((c) => c.positions.every((p, i) => p === s.positions[i]));
         return { ...next, last };
       }
       return next;
@@ -105,7 +105,10 @@ export function useCase(
     annual ? 'skip' : 'step',
     data.startStep,
   );
-  const choice = data.choices.find((c) => c.positions.every((p, i) => p === positions[i]))!;
+  const choice = data.choices.find((c) => c.positions.every((p, i) => p === positions[i]));
+  if (!choice) {
+    throw new Error('Missing replay for the selected case settings');
+  }
   const { scores } = choice;
   const stars = scores.filter((s) => s.earned).length;
   const cause = scores.find((s) => !s.earned)?.cause;

@@ -24,9 +24,9 @@ flowchart LR
     S -->|Live progress and answer| B
 ```
 
-Kafka and telemetry are more than a game this size needs, but they show how
-the server and worker recover together after a failure. You can play without
-either. Only the rival challenge needs Kafka.
+The [project demonstrates Java backend technologies](development.md#project-goals-for-reviewers-and-agents).
+Kafka and telemetry make recovery across processes visible. Only a rival
+challenge needs Kafka. All modes work without telemetry.
 
 ## From a plan to a score
 
@@ -36,22 +36,22 @@ Run commands from the repository root with the [development tools](development.m
 | Technology and version | Its job in the game | Where in the code | See it work |
 | --- | --- | --- | --- |
 | Java 25 | Validate purchases and score plans with the same engine in both JVMs. | [RivalMatch](../apps/server/engine/src/main/java/com/kilovista/engine/RivalMatch.java) | `./gradlew engineBenchmark` |
-| Spring Boot 4.1.1 and MVC 7.0.9 | Accept a challenge and return links to status and progress. | [RivalController](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalController.java) | [Submit a game](api.md#submit-a-game) |
-| Jackson 3.1.5 | The server rejects unknown, missing or null fields when reading plans, work portions and scores. | [Server mapper](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalRepository.java) | [See the rejected requests](../apps/server/application/src/test/java/com/kilovista/rival/internal/AdviceHttpTest.java) |
-| Spring Modulith 2.1.1 | Keep the engine, result and rival modules separate. | [ModularityTest](../apps/server/application/src/test/java/com/kilovista/ModularityTest.java) | [Run the boundary tests](#java-tests) |
+| Spring Boot 4.1.4 and MVC 7.0.12 | Accept a challenge and return links to status and progress. | [RivalController](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalController.java) | [Submit a game](api.md#submit-a-game) |
+| Jackson 3.1.9 | The shared mapper rejects unknown, missing or null fields when reading plans, work portions and scores. | [Shared mapper](../apps/server/messaging/src/main/java/io/kilovista/messaging/RivalMessages.java) | [See the rejected requests](../apps/server/application/src/test/java/com/kilovista/rival/internal/AdviceHttpTest.java) |
+| Spring Modulith 2.1.3 | Keep the engine, simulation, result and rival modules separate. | [ModularityTest](../apps/server/application/src/test/java/com/kilovista/ModularityTest.java) | [Run the boundary tests](#java-tests) |
 
 ## Storage and delivery
 
 | Technology and version | Its job in the game | Where in the code | See it work |
 | --- | --- | --- | --- |
-| Spring JDBC 7.0.9 | Save the run and work with direct SQL, without an ORM. When the broker name resolves, the same transaction records the publication. | [Admission](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalCoordinator.java) | [Test offline submission](#java-tests) |
+| Spring JDBC 7.0.12 | Save the run and work with direct SQL, without an ORM. The same transaction records the publication. | [Admission](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalCoordinator.java) | [Test offline submission](#java-tests) |
 | PostgreSQL 18 | A unique key prevents a repeated result from advancing the round twice. | [RivalRepository](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalRepository.java) | [Run the recovery tests](#java-tests) |
 | Flyway 12.4.0 | Create the run, work, result and publication tables at startup. | [Schema](../apps/server/application/src/main/resources/db/migration/V1__kilovista.sql) | `docker compose exec database psql -U kilovista -c '\dt'` |
-| Modulith JDBC outbox 2.1.1 | Commit a publication with its work and retry incomplete sends. | [RivalMessaging](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalMessaging.java) | [Test offline submission](#java-tests) |
-| Apache Kafka broker 4.1.1 | Deliver portions across four partitions and return scores on a separate topic. | [Broker](../compose.yaml) | [View lag with telemetry](http://127.0.0.1:3000/d/rival?kiosk) |
-| Spring for Apache Kafka 4.1.1 | Run four listeners per worker and acknowledge each record separately. After three failed attempts, send the portion to `rival.portions.dlt`. The server fails the run only if that portion is still pending in the current round. | [Worker](../apps/server/worker/src/main/java/io/kilovista/worker/RivalWorker.java) and [server](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalMessaging.java) | `./gradlew rivalIntegrationTest --tests '*poisonThenHealthy'` |
-| Spring Boot worker 4.1.1 | Score portions in a separate JVM without HTTP or database access. | [RivalWorker](../apps/server/worker/src/main/java/io/kilovista/worker/RivalWorker.java) | [Kill a worker in a test](#java-tests) |
-| SSE on Java 25 virtual threads | Run up to 128 stream writers. Each replays committed events and polls every 500 ms when caught up. | [Writers](../apps/server/application/src/main/java/com/kilovista/result/internal/RunProgressConfiguration.java) and [stream](../apps/server/application/src/main/java/com/kilovista/result/internal/RunProgressStreamService.java) | [Run the stream tests](#java-tests) |
+| Modulith JDBC outbox 2.1.3 | Commit a publication with its work and retry incomplete sends. | [RivalMessaging](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalMessaging.java) | [Test offline submission](#java-tests) |
+| Apache Kafka broker 4.2.2 | Deliver portions across four partitions and return scores on a separate topic. | [Broker](../compose.yaml) | [View lag with telemetry](http://127.0.0.1:3000/d/rival?kiosk) |
+| Spring for Apache Kafka 4.1.4 | Run four listeners per worker and acknowledge each record separately. Send invalid work immediately and other failures after three attempts to `rival.portions.dlt`. The server fails the run only if that portion is still pending in the current attempt. | [Worker](../apps/server/worker/src/main/java/io/kilovista/worker/RivalWorker.java) and [server](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalMessaging.java) | `./gradlew rivalIntegrationTest --tests '*poisonThenHealthy'` |
+| Spring Boot worker 4.1.4 | Score portions in a separate JVM without HTTP or database access. | [RivalWorker](../apps/server/worker/src/main/java/io/kilovista/worker/RivalWorker.java) | [Kill a worker in a test](#java-tests) |
+| SSE on Java 25 virtual threads | Serve up to 128 readers. Local commits wake them. Readers of one run share a page and check for missed updates every five seconds. | [Writers](../apps/server/application/src/main/java/com/kilovista/result/internal/RunProgressConfiguration.java) and [stream](../apps/server/application/src/main/java/com/kilovista/result/internal/RunProgressStreamService.java) | [Run the stream tests](#java-tests) |
 
 A portion covers a group of plans and a range of days. If a worker dies,
 the server keeps completed portions. The engine merges scores by plan and
@@ -64,7 +64,7 @@ In Grafana, follow a worker span to the server’s choice of survivors.
 
 | Technology and version | Its job in the game | Where in the code | See it work |
 | --- | --- | --- | --- |
-| Micrometer 1.17.1 and Micrometer Tracing 1.7.1 | Name spans `rival.submit`, `compute round N` and `choose after round N`. Carry the submit span’s `traceparent` through PostgreSQL and Kafka headers. | [Server](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalCoordinator.java) and [worker](../apps/server/worker/src/main/java/io/kilovista/worker/RivalWorker.java) | [Inspect the span assertions](../apps/server/application/src/test/java/com/kilovista/rival/internal/RivalTelemetry.java) |
+| Micrometer 1.17.4 and Micrometer Tracing 1.7.4 | Name spans `rival.submit`, `compute round N` and `choose after round N`. Carry the submit span’s `traceparent` through PostgreSQL and Kafka headers. | [Server](../apps/server/application/src/main/java/com/kilovista/rival/internal/RivalCoordinator.java) and [worker](../apps/server/worker/src/main/java/io/kilovista/worker/RivalWorker.java) | [Inspect the span assertions](../apps/server/application/src/test/java/com/kilovista/rival/internal/RivalTelemetry.java) |
 | OpenTelemetry SDK 1.62.0 | Export spans from both JVMs to Tempo. | [Export settings](../apps/server/application/src/main/resources/application-telemetry.properties) | [Open the trace](http://127.0.0.1:3000/d/rival?kiosk) |
 | Tempo 3.1.2 | Store the spans for each round. | [Tempo configuration](../observability/tempo.yaml) | Expand a compute span. |
 | Prometheus 3.17.0 | Record listener counts and Kafka lag. | [Metric queries](../observability/rival.json) | [See **Portions waiting in Kafka**](http://127.0.0.1:3000/d/rival?kiosk). |
@@ -84,15 +84,16 @@ In Grafana, follow a worker span to the server’s choice of survivors.
 
 Temurin 25.0.4.1, 14 cores, one benchmark thread. Each cell gives mean
 milliseconds per operation ± JMH’s 99.9% error margin. All cases share
-one JVM. Each has three warmups and seven measurements of 500 ms each.
-The times exclude history setup, HTTP, Kafka and PostgreSQL.
+one JVM (`-f 0`). Each has three warmups and seven measurements of 500 ms each.
+Use these figures as a local reference. They exclude history setup, HTTP,
+Kafka and PostgreSQL and do not measure variation between JVM launches.
 
 | Operation | Empty plan | Attentive plan |
 | --- | ---: | ---: |
-| Choose after round 1 | 7.960 ± 0.181 | 7.120 ± 0.054 |
-| Choose after round 2 | 21.497 ± 0.136 | 10.964 ± 0.377 |
-| Score a round 1 portion | 45.108 ± 0.457 | 44.434 ± 1.355 |
-| Score a final round portion | 109.874 ± 1.177 | 110.022 ± 3.330 |
+| Choose after round 1 | 7.922 ± 0.093 | 7.120 ± 0.183 |
+| Choose after round 2 | 21.564 ± 0.825 | 11.405 ± 0.364 |
+| Score a round 1 portion | 34.917 ± 0.293 | 35.336 ± 0.615 |
+| Score a final round portion | 74.679 ± 0.979 | 75.114 ± 1.594 |
 
 The empty plan buys nothing (seed 1). The attentive plan buys both
 coordinators in autumn, both estate batteries in spring and a substation
@@ -126,7 +127,7 @@ recommendation in a leading SQL comment. Files run in name order.
 | JUnit 6.1.3 | Repeat random inputs from a fixed seed and check campaign scoring. | [RandomCases](../apps/server/engine/src/test/java/com/kilovista/engine/RandomCases.java) | `./gradlew :apps:server:engine:test --tests '*YearTest'` |
 | JUnit 6.1.3 and reference data | Compare solar angles, coefficients and power against independent values. | [PV cases](../validation/cases/pv/1.0.0/README.md) | `./gradlew :apps:server:engine:test --tests '*.pv.*'` |
 | Testcontainers 2.0.5 | Start PostgreSQL and Kafka, submit offline, kill worker JVMs and check recovery. | [RivalIntegrationTest](../apps/server/application/src/test/java/com/kilovista/rival/internal/RivalIntegrationTest.java) | `./gradlew rivalIntegrationTest` |
-| OpenAPI 3.1.1, MockMvc 7.0.9 and Ajv 8.21.0 | MockMvc exercises controller routes. Ajv validates the responses against the OpenAPI schemas. | [OpenApiContractTest](../apps/server/application/src/test/java/com/kilovista/rival/internal/OpenApiContractTest.java) and [validator](../tools/openapi/check-responses.mjs) | [Run the contract test](development.md#change-an-endpoint) |
+| OpenAPI 3.1.1, MockMvc 7.0.12 and Ajv 8.21.0 | MockMvc exercises controller routes. Ajv validates the responses against the OpenAPI schemas. | [OpenApiContractTest](../apps/server/application/src/test/java/com/kilovista/rival/internal/OpenApiContractTest.java) and [validator](../tools/openapi/check-responses.mjs) | [Run the contract test](development.md#change-an-endpoint) |
 
 Run the boundary and stream tests together without starting containers.
 
@@ -139,13 +140,13 @@ Run the boundary and stream tests together without starting containers.
 
 | Technology and version | Its job in the game | Where in the code | See it work |
 | --- | --- | --- | --- |
-| ArchUnit 1.5.0 and Modulith 2.1.1 | Reject framework dependencies in the engine and access to result internals. | [ArchitectureTest](../apps/server/application/src/test/java/com/kilovista/ArchitectureTest.java) | [Run the boundary tests](#java-tests) |
+| ArchUnit 1.5.0 and Modulith 2.1.3 | Reject framework dependencies in the engine and access to result internals. | [ArchitectureTest](../apps/server/application/src/test/java/com/kilovista/ArchitectureTest.java) | [Run the boundary tests](#java-tests) |
 | Error Prone 2.50.0, NullAway 0.14.1 and JSpecify 1.0 | Catch Java mistakes and check null safety in packages marked `@NullMarked`. | [Compiler settings](../build.gradle.kts) | `./gradlew compileJava` |
 | PMD 7.27.0 and CPD | Check complexity and detect duplicated blocks of 100 tokens or more. | [Rules](../config/pmd/ruleset.xml) and [CPD](../tools/quality/DuplicateCode.java) | `./gradlew pmdMain duplicateCode` |
 | Spotless 8.10.2 and Checkstyle 14.1.0 | Check Java formatting and style. | [Style rules](../config/checkstyle/checkstyle.xml) | `./gradlew spotlessCheck checkstyleMain` |
 | JaCoCo 0.8.15 | Require 80% line and branch coverage in each module. | [Coverage thresholds](../build.gradle.kts) | `./gradlew check` |
 | Gradle 9.7.1 | Lock dependency versions per module and build separate server and worker jars. | [Build](../build.gradle.kts) and [server lockfile](../apps/server/application/gradle.lockfile) | `./gradlew bootJar` |
-| Spring Boot Actuator 4.1.1 | Expose the readiness probe that Compose checks before marking the server healthy. | [Health check](../compose.yaml) | [Check readiness](http://127.0.0.1:8080/actuator/health/readiness) |
+| Spring Boot Actuator 4.1.4 | Expose the readiness probe that Compose checks before marking the server healthy. | [Health check](../compose.yaml) | [Check readiness](http://127.0.0.1:8080/actuator/health/readiness) |
 | Docker Compose with `--wait` | Start the web app, API and database and wait for their health checks. | [Services](../compose.yaml) | `docker compose up --build --wait` |
 
 ## Web client

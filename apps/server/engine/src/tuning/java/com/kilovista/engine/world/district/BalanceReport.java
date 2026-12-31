@@ -23,7 +23,7 @@ public final class BalanceReport {
 
   private static final int DAYS = Finale.rules().days();
 
-  private static final int BUDGET = WorldCampaignTable.PRICES.annual() + Finale.rules().grant();
+  private static final int BUDGET = CampaignRules.PRICES.annual() + Finale.rules().grant();
 
   private BalanceReport() {}
 
@@ -97,7 +97,7 @@ public final class BalanceReport {
         """);
     try (var days = db.createAppender("days")) {
       for (int i = 0; i < DAYS; i++) {
-        var season = List.of(Season.values()).get(i % 4);
+        var season = Season.YEAR.get(i % 4);
         var d = season.trial(seed, i / 4 + 1, Campaign.RIVERSIDE);
         days.beginRow()
             .append(i + 1)
@@ -107,9 +107,9 @@ public final class BalanceReport {
             .endRow();
       }
     }
-    var safe = new int[16384];
+    var safe = new int[PlanCode.SIZE];
     var plans =
-        IntStream.range(0, safe.length).filter(i -> (i & 14) != 14).mapToObj(Finale::plan).toList();
+        IntStream.range(0, safe.length).filter(PlanCode::valid).mapToObj(Finale::plan).toList();
     try (var pool = new ForkJoinPool(2);
         var kit = db.createAppender("plans");
         var results = db.createAppender("results")) {

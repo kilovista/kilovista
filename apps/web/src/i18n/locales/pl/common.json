@@ -1,9 +1,19 @@
 {
-  "app": { "documentTitle": "Kilovista · Riverside", "opening": "Otwieranie Kilovisty…" },
+  "app": {
+    "documentTitle": "Kilovista · Riverside",
+    "opening": "Otwieranie Kilovisty…",
+    "unavailable": "Nie udało się otworzyć tego ekranu w Riverside",
+    "recover": "Odśwież stronę, aby spróbować ponownie, lub wróć na początek.",
+    "reload": "Odśwież stronę"
+  },
   "settings": {
     "title": "Ustawienia",
     "language": "Język",
-    "regional": { "currency": "Waluta", "clock": "Zegar", "units": "Jednostki i sieć" },
+    "regional": {
+      "currency": "Waluta",
+      "clock": "Zegar",
+      "units": "Jednostki i sieć"
+    },
     "note": "To ceny w Riverside, nie kurs wymiany."
   }
 }

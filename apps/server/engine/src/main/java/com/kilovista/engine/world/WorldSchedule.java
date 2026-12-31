@@ -36,7 +36,7 @@ final class WorldSchedule {
   }
 
   WorldSchedule(WorldEstate estate, WorldRun forecast, WorldDay day) {
-    this(estate, forecast, day, starts(estate, forecast));
+    this(estate, forecast, starts(estate, forecast), day);
   }
 
   static int[] starts(WorldEstate estate, WorldRun forecast) {
@@ -54,7 +54,7 @@ final class WorldSchedule {
     return steps;
   }
 
-  WorldSchedule(WorldEstate estate, WorldRun forecast, WorldDay day, int... starts) {
+  WorldSchedule(WorldEstate estate, WorldRun forecast, int[] starts, WorldDay day) {
     fallbackCount = forecast.dayRateFallbacks();
     int[] delays = day.delays(estate.seed(), forecast.cars().size());
     for (var house : estate.houses()) {
@@ -64,15 +64,12 @@ final class WorldSchedule {
               .map(
                   car -> {
                     var actual = day.visit(car, delays[car.nightRank()]);
-                    var arrival = actual.arrival();
+                    var arrival = actual.arrivalStep();
                     var assigned =
                         WorldCharging.assign(actual, estate.nightCarCount(forecast.nightShare()));
-                    var start = WorldTime.at(starts[house.id()]);
+                    var start = starts[house.id()];
                     return new WorldCharging(
-                        actual,
-                        assigned.policy(),
-                        arrival.isAfter(start) ? arrival : start,
-                        assigned.forced());
+                        actual, assigned.policy(), Math.max(arrival, start), assigned.forced());
                   }));
     }
   }
@@ -90,10 +87,7 @@ final class WorldSchedule {
   }
 
   double chargingW(int id, int step) {
-    return plans
-        .get(id)
-        .map(plan -> plan.meanAcW(WorldTime.at(step), WorldTime.at(step + 1)))
-        .orElse(0.0);
+    return plans.get(id).map(plan -> plan.meanAcW(step)).orElse(0.0);
   }
 
   private void coordinate(List<WorldEstate.House> houses) {
@@ -116,7 +110,7 @@ final class WorldSchedule {
       }
     }
     waiting.sort(
-        Comparator.comparing((Integer id) -> plans.get(id).orElseThrow().car().departure())
+        Comparator.comparingInt((Integer id) -> plans.get(id).orElseThrow().car().departureStep())
             .thenComparingInt(Integer::intValue));
     for (int id : waiting) {
       var plan = place(planner, plans.get(id).orElseThrow());
@@ -125,8 +119,8 @@ final class WorldSchedule {
   }
 
   private WorldCharging place(ValleyPlanner planner, WorldCharging plan) {
-    int first = WorldTime.step(plan.start());
-    int departure = WorldTime.step(plan.car().departure());
+    int first = plan.start();
+    int departure = plan.car().departureStep();
     int required = plan.requiredSteps();
     int last = Math.min(departure, WorldTime.DAY_STEP) - required;
     if (first > last && departure > WorldTime.DAY_STEP) {
@@ -136,9 +130,9 @@ final class WorldSchedule {
     // Translate the same full-power block across the window, including its partial final step.
     var block = new double[Math.min(required, Math.max(0, departure - first))];
     for (int i = 0; i < block.length; i++) {
-      block[i] = plan.meanAcW(WorldTime.at(first + i), WorldTime.at(first + i + 1));
+      block[i] = plan.meanAcW(first + i);
     }
     int best = planner.place(block, first, Math.max(first, last));
-    return new WorldCharging(plan.car(), plan.policy(), WorldTime.at(best), first > last);
+    return new WorldCharging(plan.car(), plan.policy(), best, first > last);
   }
 }

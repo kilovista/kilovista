@@ -122,6 +122,7 @@ it('loads, offers retry after failure and opens the returned plans', async () =>
   expect(leave).toHaveBeenCalledOnce();
   expect(fetch).toHaveBeenCalledWith(location.origin + '/api/v1/cases/eight-cars', {
     method: 'GET',
+    signal: expect.any(AbortSignal),
   });
 });
 it('keeps the previous plan and ignores stale frames', () => {
@@ -161,7 +162,7 @@ it('replays boundaries, arrivals and departures', () => {
 it('fits two rows between tags and keeps instanced meshes within budget', () => {
   const lot = parking(carsAt(data, defaultChoice, 28, true));
   const { m } = surroundings(44);
-  const fleet = Object.values(hatchback);
+  const fleet = Object.values(hatchback());
   const carTriangles = fleet.reduce(
     (total, part) => total + (part.index?.count ?? part.getAttribute('position').count) / 3,
     0,

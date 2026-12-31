@@ -4,11 +4,8 @@
 package com.kilovista.result.api;
 
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-/** Progress snapshots and replay for background jobs. */
+/** Progress snapshots for background jobs. */
 public interface JobResults {
   UUID enqueue();
 
@@ -21,6 +18,4 @@ public interface JobResults {
   record Snapshot(int round, int plansStart, int plansLeft, int bestSafe, int bestDays) {}
 
   void progress(UUID id, Snapshot snapshot, int completed, int total);
-
-  ResponseEntity<StreamingResponseBody> stream(UUID id, @Nullable String cursor);
 }

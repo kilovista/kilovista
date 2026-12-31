@@ -7,7 +7,11 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Header and welcome
 
-Every screen uses `AppHeader`. The logo returns to Start. Cases and My years
+The opening screen loads before the district data and 3D renderer. If a
+download fails, **Reload page** retries the current address. **Back to start**
+opens the main menu. Both controls use the selected language.
+
+Game screens use `AppHeader`. The logo returns to Start. Cases and My years
 use a back arrow. End game uses a cross. On phones the exit keeps its
 accessible name when only the icon fits. The clock uses simulation time.
 The gear opens [Settings](languages.md#settings) for language, currency,
@@ -134,8 +138,9 @@ The first and last hundred each take 0.8 seconds.
 The map samples one evening per season to avoid rapid lighting changes.
 Skip and reduced motion reveal the full result. A larger red dot marks
 a bad day. Arrow keys move between adjacent cells, including across
-seasons. Enter opens the selected day. Touch and drag to magnify nearby
-cells, then release to inspect. Back restores the selected dot.
+seasons. Enter or Space opens the selected day. Touch and drag to magnify
+nearby cells. A tap or quick drag opens the day. Hold for at least 450 ms
+to preview a dot without opening it. Back restores the selected dot.
 
 One star passes the finale. The focused verdict announces the finale stars.
 A loss gives the first threshold. A pass gives the gap to the next star.

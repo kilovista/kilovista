@@ -20,6 +20,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Development
 
+- [Project goals for reviewers and agents](development.md#project-goals-for-reviewers-and-agents)
 - [Development and checks](development.md)
 - [Server boundaries and recovery](server.md)
 - [Technology stack, benchmark and balance report](tech-stack.md)

@@ -28,7 +28,8 @@ export function finishedYear(number: number) {
     seasons: rules.seasons.map((row, i) => ({ ...row, income: i === 0 ? 88 : 47 })),
   };
   let current = begin(campaign, game.plan);
-  for (const code of paths[number - 1]!) {
+  const path = number === 0 ? [0, 0, 0, 0] : paths[number - 1]!;
+  for (const code of path) {
     const owned = items.filter((_, i) => Boolean(code & (4 << i)));
     const spread = Boolean(code & 2);
     const selection = {

@@ -45,7 +45,7 @@ final class SolarPosition {
                         / 60)
                 / 60;
     double obliquity = meanObliquity + 0.00256 * cos(node);
-    double y = Math.pow(Math.tan((obliquity * RADIANS) / 2), 2);
+    double y = StrictMath.pow(StrictMath.tan((obliquity * RADIANS) / 2), 2);
     double equation =
         y * sin(2 * longitude)
             - 2 * eccentricity * sin(anomaly)
@@ -53,15 +53,16 @@ final class SolarPosition {
             - 0.5 * y * y * sin(4 * longitude)
             - 1.25 * eccentricity * eccentricity * sin(2 * anomaly);
     return new Coordinates(
-        Math.asin(sin(obliquity) * sin(apparentLongitude)) / RADIANS, 4 * (equation / RADIANS));
+        StrictMath.asin(sin(obliquity) * sin(apparentLongitude)) / RADIANS,
+        4 * (equation / RADIANS));
   }
 
   private static double sin(double degrees) {
-    return Math.sin(degrees * RADIANS);
+    return StrictMath.sin(degrees * RADIANS);
   }
 
   private static double cos(double degrees) {
-    return Math.cos(degrees * RADIANS);
+    return StrictMath.cos(degrees * RADIANS);
   }
 
   private record Coordinates(double declination, double equationMinutes) {}

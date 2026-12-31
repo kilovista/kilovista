@@ -3,10 +3,7 @@
 
 package com.kilovista.engine.world;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-
-record WorldCharging(WorldEstate.Car car, Policy policy, Instant start, boolean forced) {
+record WorldCharging(WorldEstate.Car car, Policy policy, int start, boolean forced) {
   private static final double BATTERY_W = WorldPower.CHARGER_W * WorldPower.CHARGER_EFFICIENCY;
 
   enum Policy {
@@ -16,18 +13,14 @@ record WorldCharging(WorldEstate.Car car, Policy policy, Instant start, boolean 
 
   static WorldCharging assign(WorldEstate.Car car, int nightCarCount) {
     if (car.nightRank() >= nightCarCount) {
-      return new WorldCharging(car, Policy.ON_ARRIVAL, car.arrival(), false);
+      return new WorldCharging(car, Policy.ON_ARRIVAL, car.arrivalStep(), false);
     }
-    var start =
-        car.arrival().isAfter(WorldTime.NIGHT_START) ? car.arrival() : WorldTime.NIGHT_START;
+    int start = Math.max(car.arrivalStep(), WorldTime.NIGHT_STEP);
     return new WorldCharging(car, Policy.NIGHT_START, start, false);
   }
 
   WorldCharging stagger(int offset) {
-    var drawn = WorldTime.at(WorldTime.NIGHT_STEP + offset);
-    var latest = latestStart();
-    var clamped = drawn.isAfter(latest) ? latest : drawn;
-    return new WorldCharging(car, policy, clamped.isBefore(start) ? start : clamped, false);
+    return new WorldCharging(car, policy, car.staggeredStart(offset), false);
   }
 
   int requiredSteps() {
@@ -35,19 +28,13 @@ record WorldCharging(WorldEstate.Car car, Policy policy, Instant start, boolean 
     return (int) Math.ceil(car.needWh() / (BATTERY_W * WorldTime.STEP_HOURS));
   }
 
-  private Instant latestStart() {
-    var latest = car.departure().minusSeconds((long) requiredSteps() * WorldTime.STEP_SECONDS);
-    return latest.isBefore(start) ? start : latest;
+  double deliveredWh(int step) {
+    int elapsed = Math.max(0, Math.min(step, car.departureStep()) - start);
+    return Math.min(car.needWh(), elapsed * WorldTime.STEP_HOURS * BATTERY_W);
   }
 
-  double deliveredWh(Instant at) {
-    var end = at.isBefore(car.departure()) ? at : car.departure();
-    double hours = Math.max(0, ChronoUnit.NANOS.between(start, end) / 3.6e12);
-    return Math.min(car.needWh(), hours * BATTERY_W);
-  }
-
-  double meanAcW(Instant from, Instant to) {
-    return (deliveredWh(to) - deliveredWh(from))
+  double meanAcW(int step) {
+    return (deliveredWh(step + 1) - deliveredWh(step))
         / (WorldTime.STEP_HOURS * WorldPower.CHARGER_EFFICIENCY);
   }
 }

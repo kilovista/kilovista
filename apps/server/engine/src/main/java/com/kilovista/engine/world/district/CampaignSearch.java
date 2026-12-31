@@ -123,9 +123,9 @@ final class CampaignSearch {
 
   private final List<List<Choice>> options;
 
-  private final Choice[] path = new Choice[4];
+  private final Choice[] path = new Choice[Season.YEAR.size()];
 
-  private final long[] counts = new long[13];
+  private final long[] counts = new long[PERFECT + 1];
 
   private final Map<Integer, Year> best = new TreeMap<>();
 
@@ -151,45 +151,48 @@ final class CampaignSearch {
     return eleven.orElseThrow();
   }
 
-  CampaignSearch(CampaignPhysics physics, Prices prices, CommunityBattery battery) {
-    this(prices, prepare(physics, battery), false);
-  }
-
-  private CampaignSearch(Prices prices, List<List<Choice>> options, boolean winnersOnly) {
-    this(prices, options, winnersOnly, 0, y -> {});
+  static CampaignSearch analyze(CampaignPhysics physics, Prices prices, CommunityBattery battery) {
+    return new CampaignSearch(prices, prepare(physics, battery), 0, y -> {}).enumerate(false);
   }
 
   static CampaignSearch rival(Consumer<Year> visitor) {
     return new CampaignSearch(
-        WorldCampaignTable.PRICES,
-        prepare(new CampaignPhysics(WorldCampaignTable.SEED), WorldCampaignTable.BATTERY),
-        true,
-        PERFECT,
-        visitor);
+            CampaignRules.PRICES,
+            prepare(new CampaignPhysics(CampaignRules.SEED), CampaignRules.BATTERY),
+            PERFECT,
+            visitor)
+        .enumerate(true);
   }
 
   void contenders(int threshold, Consumer<Year> accept) {
-    new CampaignSearch(prices, options, false, threshold, accept);
+    new CampaignSearch(prices, options, threshold, accept).enumerate(false);
   }
 
   private CampaignSearch(
-      Prices prices,
-      List<List<Choice>> options,
-      boolean winnersOnly,
-      int minimum,
-      Consumer<Year> visitor) {
+      Prices prices, List<List<Choice>> options, int minimum, Consumer<Year> visitor) {
     this.minimum = minimum;
     this.visitor = visitor;
     this.options = options;
     this.prices = prices;
     budget = prices.annual();
+  }
+
+  private List<Year> minimalWinners = List.of();
+
+  private CampaignSearch enumerate(boolean winnersOnly) {
     visit(0, 0, 0, 0, 0, true, false, winnersOnly);
+    if (minimum == 0) {
+      minimalWinners = minimalSets(winningSets());
+    }
+    return this;
   }
 
   // Purchase pacing and equipment diversity depend only on perfect paths and the fixed coordination
   // benchmark.
   List<CampaignSearch> variations() {
-    return prices.neighbours().stream().map(p -> new CampaignSearch(p, options, true)).toList();
+    return prices.neighbours().stream()
+        .map(p -> new CampaignSearch(p, options, 0, y -> {}).enumerate(true))
+        .toList();
   }
 
   boolean paced() {
@@ -228,7 +231,7 @@ final class CampaignSearch {
 
   private static List<List<Choice>> prepare(CampaignPhysics physics, CommunityBattery battery) {
     var options = new ArrayList<List<Choice>>();
-    for (var season : Season.values()) {
+    for (var season : Season.YEAR) {
       for (int mask = 0; mask <= CampaignPhysics.ALL; mask++) {
         options.add(
             choices(physics, season, mask, battery, options.size() / (CampaignPhysics.ALL + 1)));
@@ -239,11 +242,11 @@ final class CampaignSearch {
 
   private static List<Choice> choices(
       CampaignPhysics physics, Season season, int mask, CommunityBattery battery, int index) {
-    boolean both = (mask & CampaignPhysics.BOTH) == CampaignPhysics.BOTH;
+    boolean both = PlanCode.coordinated(mask);
     var list = new ArrayList<Choice>();
-    for (int i = 0; i < (both ? 2 : 4); i++) {
-      boolean full = i % 2 == 1;
-      boolean spread = i >= 2;
+    for (int i = 0; i < (both ? PlanCode.SPREAD_BIT : PlanCode.MODES); i++) {
+      boolean full = PlanCode.full(i);
+      boolean spread = PlanCode.spread(i);
       list.add(
           new Choice(
               index, mask, full, spread, physics.evaluate(season, mask, full, spread, battery)));
@@ -290,7 +293,8 @@ final class CampaignSearch {
       boolean lost,
       boolean winnersOnly) {
     int score = stars + choice.stars(left >= prices.reserve());
-    if (score + 3 * (3 - index) < minimum || (winnersOnly && score != (index + 1) * 3)) {
+    if (score + 3 * (path.length - 1 - index) < minimum
+        || (winnersOnly && score != (index + 1) * 3)) {
       return;
     }
     double total = bill + choice.result().bill();
@@ -442,7 +446,10 @@ final class CampaignSearch {
   }
 
   List<Year> minimal() {
-    var winners = winningSets();
+    return minimalWinners;
+  }
+
+  private static List<Year> minimalSets(List<Year> winners) {
     return winners.stream()
         .filter(
             y ->

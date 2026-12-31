@@ -39,7 +39,7 @@ export function useSceneMotion() {
   return motion;
 }
 
-function fallbackMap(props: Scene) {
+function FallbackMap(props: Scene) {
   return props.district ? (
     <DistrictFallback {...props} district={props.district} />
   ) : (
@@ -83,7 +83,7 @@ function WorldRenderer({ viewport, ...props }: WorldViewportProps) {
   const covered = !status.ready || status.contextLost;
 
   const district = status.contextLost ? undefined : props.district;
-  const fallback = fallbackMap(props);
+  const fallback = <FallbackMap {...props} />;
   const scene = {
     ...props,
     motion: props.running && !status.contextLost && motion,
@@ -91,7 +91,12 @@ function WorldRenderer({ viewport, ...props }: WorldViewportProps) {
   };
   return (
     <SceneErrorBoundary fallback={fallback} onError={status.onFailure}>
-      <div className="world-canvas" data-covered={covered} aria-hidden="true">
+      <div
+        className="world-canvas"
+        data-context-lost={status.contextLost}
+        data-covered={covered}
+        aria-hidden="true"
+      >
         <Canvas
           orthographic
           frameloop="demand"
@@ -232,6 +237,6 @@ export function WorldScene({ viewport, ...props }: WorldViewportProps) {
   return available ? (
     <WorldRenderer viewport={viewport} {...props} mood={props.mood ?? autumn} />
   ) : (
-    fallbackMap(props)
+    <FallbackMap {...props} />
   );
 }

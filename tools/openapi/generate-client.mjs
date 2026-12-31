@@ -151,6 +151,8 @@ function renderMethod(path, verb, operation) {
     if (operation.requestBody) {
       renderBody(operation, args, options);
     }
+    args.push('signal?: AbortSignal');
+    options.push('signal');
     call =
       'requestJson<' +
       typeOf(content['application/json'].schema) +
@@ -176,7 +178,11 @@ const runtime = `export interface SseEvent<T> {
 }
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, public readonly body: unknown) {
+  constructor(
+    public readonly status: number,
+    public readonly body: unknown,
+    public readonly retryAfter: string | null = null,
+  ) {
     super(\`Kilovista API returned HTTP \${status}\`);
   }
 }
@@ -195,7 +201,7 @@ async function requestResponse(transport: typeof fetch, url: string, init: Reque
     } catch {
       body = text;
     }
-    throw new ApiError(response.status, body);
+    throw new ApiError(response.status, body, response.headers.get('Retry-After'));
   }
   return response;
 }
@@ -209,11 +215,18 @@ async function* streamSse<T>(
   const reader = await openSse(transport, url, lastEventId, signal);
   const decoder = new TextDecoder();
   let buffer = "";
+  let afterCr = false;
   try {
     while (true) {
       const chunk = await reader.read();
-      buffer += decoder.decode(chunk.value, { stream: !chunk.done });
-      buffer = buffer.replaceAll("\\r\\n", "\\n");
+      let text = decoder.decode(chunk.value, { stream: !chunk.done });
+      if (text) {
+        if (afterCr && text.startsWith("\\n")) {
+          text = text.slice(1);
+        }
+        afterCr = text.endsWith("\\r");
+        buffer += text.replaceAll(/\\r\\n?/g, "\\n");
+      }
       let boundary = buffer.indexOf("\\n\\n");
       while (boundary >= 0) {
         const frame = parseSseFrame<T>(buffer.slice(0, boundary));
@@ -242,7 +255,7 @@ async function openSse(
   const headers = lastEventId ? { "Last-Event-ID": lastEventId } : undefined;
   const response = await transport(url, { headers, signal });
   if (!response.ok) {
-    throw new ApiError(response.status, await response.text());
+    throw new ApiError(response.status, await response.text(), response.headers.get('Retry-After'));
   }
   if (!response.body) {
     throw new Error("Progress response has no body");
@@ -250,13 +263,28 @@ async function openSse(
   return response.body.getReader();
 }
 
+function sseField(line: string) {
+  const colon = line.indexOf(":");
+  if (colon < 0) {
+    return { field: line, value: "" };
+  }
+  const raw = line.slice(colon + 1);
+  return { field: line.slice(0, colon), value: raw.startsWith(" ") ? raw.slice(1) : raw };
+}
+
 function parseSseFrame<T>(frame: string): SseEvent<T> | null {
-  const fields = frame.split("\\n");
-  const id = fields.find((line) => line.startsWith("id: "))?.slice(4);
-  const event = fields.find((line) => line.startsWith("event: "))?.slice(7);
-  const data = fields.filter((line) => line.startsWith("data: "))
-    .map((line) => line.slice(6)).join("\\n");
-  return id && event && data ? { id, event, data: JSON.parse(data) as T } : null;
+  let id = "";
+  let event = "";
+  const data: string[] = [];
+  for (const line of frame.split("\\n")) {
+    const { field, value } = sseField(line);
+    if (field === "data") { data.push(value); }
+    if (field === "event") { event = value; }
+    if (field === "id" && !value.includes("\\0")) { id = value; }
+  }
+  // Kilovista progress events carry their own run-scoped id and event type.
+  const json = data.join("\\n");
+  return id && event && json ? { id, event, data: JSON.parse(json) as T } : null;
 }
 
 export function createKilovistaClient(baseUrl: string, transport: typeof fetch = fetch) {

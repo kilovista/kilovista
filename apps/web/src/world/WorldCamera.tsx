@@ -99,42 +99,24 @@ function interpolate({ from, to }: Flight, fraction: number): Frame {
   };
 }
 
-function placeTag(
-  tag: HTMLElement | null,
-  position: Vector3,
-  view: OrthographicCamera,
-  width: number,
-  height: number,
-) {
-  if (tag) {
-    const anchor = position.clone().project(view);
-    tag.style.left = `${((anchor.x + 1) / 2) * width}px`;
-    tag.style.top = `${((1 - anchor.y) / 2) * height}px`;
-  }
+function pin(element: HTMLElement | null, point: Vector3) {
+  return { element, point, pixel: new Vector3() };
 }
 
-function projectDistrict(
-  tags: HTMLElement,
-  view: OrthographicCamera,
-  width: number,
-  height: number,
-) {
-  tags.removeAttribute('data-settled');
-  for (const [site, point] of Object.entries(gameAnchors)) {
-    const tag = tags.querySelector<HTMLElement>(`[data-site="${site}"]`);
-    placeTag(tag, new Vector3(...point), view, width, height);
-  }
+export function districtPins(tags: HTMLElement) {
+  return Object.entries(gameAnchors).map(([site, point]) =>
+    pin(tags.querySelector<HTMLElement>(`[data-site="${site}"]`), new Vector3(...point)),
+  );
 }
+
+type Pin = ReturnType<typeof pin>;
 
 export function applyFrame(
   view: OrthographicCamera,
   frame: Frame,
   { width, height }: { width: number; height: number },
-  estate: Estate | undefined,
-  districtTags: HTMLDivElement | null,
-  stationTag: HTMLDivElement | null,
-  houseTag: HTMLDivElement | null,
-  lot: Lot | undefined,
+  pins: Pin[] = [],
+  flying = false,
 ) {
   const { x, y, z, azimuth, zoom } = frame;
   view.position.set(x + 467 * Math.sin(azimuth), y + frame.elevation, z + 467 * Math.cos(azimuth));
@@ -142,18 +124,25 @@ export function applyFrame(
   view.zoom = zoom;
   view.updateProjectionMatrix();
   view.updateMatrixWorld();
-  if (!estate) {
-    if (districtTags) {
-      projectDistrict(districtTags, view, width, height);
+  for (const { element, point, pixel } of pins) {
+    if (!element) {
+      continue;
     }
-    return districtTags;
+    pixel.copy(point).project(view);
+    const left = ((pixel.x + 1) / 2) * width;
+    const top = ((1 - pixel.y) / 2) * height;
+    if (flying) {
+      if (!element.style.translate) {
+        element.style.left = '0px';
+        element.style.top = '0px';
+      }
+      element.style.translate = `calc(${left}px + var(--shift, 0px)) ${top}px`;
+    } else {
+      element.style.removeProperty('translate');
+      element.style.left = `${left}px`;
+      element.style.top = `${top}px`;
+    }
   }
-  placeTag(stationTag, station, view, width, height);
-  if (lot) {
-    placeTag(houseTag, new Vector3(lot.x, 16, lot.z), view, width, height);
-    return houseTag;
-  }
-  return stationTag;
 }
 
 function cameraLayout(
@@ -215,20 +204,31 @@ function comparisonFraming(changed: WorldMood['changed']) {
   return lower ? { offset: 0, height: 850 } : { offset: -0.5, height: 400 };
 }
 
-function revealProjectedTags(
+// Fiber may render at the old canvas size before ResizeObserver runs.
+// Finish all layout reads before moving any labels in this frame.
+function matchesViewport(
   element: HTMLElement | null,
   target: HTMLElement | null,
   size: { width: number; height: number },
-  settled: boolean,
 ) {
-  // Fiber can render the new scene at the previous canvas size before ResizeObserver runs.
   if (!element || !target || target.hasAttribute('data-settled')) {
     return;
   }
-  if (
-    element.clientWidth !== Math.round(size.width) ||
-    element.clientHeight !== Math.round(size.height)
-  ) {
+  return (
+    element.clientWidth === Math.round(size.width) &&
+    element.clientHeight === Math.round(size.height)
+  );
+}
+
+function revealProjectedTags(
+  target: HTMLElement | null,
+  matches: boolean | undefined,
+  settled: boolean,
+) {
+  if (!target || matches === undefined) {
+    return;
+  }
+  if (!matches) {
     target.removeAttribute('data-projected');
     return;
   }
@@ -238,6 +238,23 @@ function revealProjectedTags(
   if (settled) {
     target.setAttribute('data-settled', 'true');
   }
+}
+
+function mapPins(
+  estate: Estate | undefined,
+  district: HTMLDivElement | null,
+  transformer: HTMLDivElement | null,
+  house: HTMLDivElement | null,
+  lot: Lot | undefined,
+) {
+  if (!estate) {
+    return { target: district, pins: district ? districtPins(district) : [] };
+  }
+  const pins = [pin(transformer, station)];
+  if (lot) {
+    pins.push(pin(house, new Vector3(lot.x, 16, lot.z)));
+  }
+  return { target: lot ? house : transformer, pins };
 }
 
 export function WorldCamera({
@@ -263,6 +280,7 @@ export function WorldCamera({
 }) {
   const { camera, size, invalidate } = useThree();
   const projected = useRef<HTMLElement | null>(null);
+  const pins = useRef<Pin[]>([]);
   const current = useRef<Frame | undefined>(undefined);
   const flight = useRef<Flight | undefined>(undefined);
   const lot = houseId === undefined ? undefined : estateLots[houseId];
@@ -278,12 +296,14 @@ export function WorldCamera({
   const view = camera as OrthographicCamera;
 
   useLayoutEffect(() => {
-    if (contextLost) {
+    if (contextLost || !viewport.current) {
+      pins.current = [];
+      projected.current = null;
       flight.current = undefined;
       return;
     }
     const { width, height } = size;
-    const layout = cameraLayout(viewport.current!, width, height, estate, focus, lot);
+    const layout = cameraLayout(viewport.current, width, height, estate, focus, lot);
     const to = layout.frame;
     // Keep both projected estate tags above the shop on the short phone map.
     if (narrowArchive) {
@@ -300,16 +320,10 @@ export function WorldCamera({
     view.setViewOffset(width, height, layout.right / 2, layout.bottom / 2, width, height);
     flight.current = startFlight(current.current, to, motion);
     const frame = flight.current?.from ?? to;
-    projected.current = applyFrame(
-      view,
-      frame,
-      size,
-      estate,
-      districtTags.current,
-      stationTag.current,
-      houseTag.current,
-      lot,
-    );
+    const map = mapPins(estate, districtTags.current, stationTag.current, houseTag.current, lot);
+    projected.current = map.target;
+    pins.current = map.pins;
+    applyFrame(view, frame, size, pins.current, !!flight.current);
     projected.current?.removeAttribute('data-settled');
     current.current = frame;
     invalidate();
@@ -337,19 +351,11 @@ export function WorldCamera({
 
   useFrame(() => {
     const active = flight.current;
+    const matches = matchesViewport(viewport.current, projected.current, size);
     if (active) {
       const progress = Math.min(1, (performance.now() - active.started) / active.duration);
       const frame = interpolate(active, progress);
-      applyFrame(
-        view,
-        frame,
-        size,
-        estate,
-        districtTags.current,
-        stationTag.current,
-        houseTag.current,
-        lot,
-      );
+      applyFrame(view, frame, size, pins.current, progress < 1);
       current.current = frame;
       if (progress === 1) {
         flight.current = undefined;
@@ -358,7 +364,7 @@ export function WorldCamera({
       }
     }
 
-    revealProjectedTags(viewport.current, projected.current, size, !flight.current);
+    revealProjectedTags(projected.current, matches, !flight.current);
   });
   return null;
 }

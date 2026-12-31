@@ -6,6 +6,7 @@ package com.kilovista.engine.world.district;
 import com.kilovista.engine.world.WorldTime;
 import com.kilovista.engine.world.district.CampaignPhysics.Day;
 import com.kilovista.engine.world.district.CommunityBattery.Load;
+import java.util.List;
 
 /** Permanent additions, including fixed public AC-side demand from 16:00 to 20:00. */
 record FinaleEvent(int secondCarPercent, int squareKw, int homes) {
@@ -23,7 +24,7 @@ record FinaleEvent(int secondCarPercent, int squareKw, int homes) {
     if (squareKw == 0) {
       return d;
     }
-    var sub = d.sub().clone();
+    var sub = d.sub().toArray(Load[]::new);
     double bill = 0;
     for (int i = 0; i < sub.length; i++) {
       double load = publicLoad(i);
@@ -33,7 +34,7 @@ record FinaleEvent(int secondCarPercent, int squareKw, int homes) {
     return new Day(
         d.a(),
         d.b(),
-        sub,
+        List.of(sub),
         d.solarA(),
         d.solarB(),
         d.connections(),

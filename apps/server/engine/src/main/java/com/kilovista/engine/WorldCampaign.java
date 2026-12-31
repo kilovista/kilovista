@@ -14,6 +14,8 @@ import org.jspecify.annotations.Nullable;
 
 /** Entry point for read-only Riverside calculations. */
 public final class WorldCampaign {
+  public static final int FINALE_DAYS = 1000;
+
   private final CampaignPlanner planner = new CampaignPlanner();
 
   public static Tutorial tutorial() {
@@ -37,7 +39,11 @@ public final class WorldCampaign {
       int heaterStartStep,
       int heaterEndStep,
       double heaterW,
-      List<Choice> choices) {}
+      List<Choice> choices) {
+    public Tutorial {
+      choices = List.copyOf(choices);
+    }
+  }
 
   public record Choice(
       int startStep,
@@ -50,7 +56,13 @@ public final class WorldCampaign {
       int peakStep,
       boolean limitStar,
       boolean carStar,
-      boolean billStar) {}
+      boolean billStar) {
+    public Choice {
+      houseW = List.copyOf(houseW);
+      carW = List.copyOf(carW);
+      carEnergyWh = List.copyOf(carEnergyWh);
+    }
+  }
 
   public static Rules rules() {
     return CampaignPlanner.rules();
@@ -60,27 +72,73 @@ public final class WorldCampaign {
     return planner.plan(Season.valueOf(season), items, full, spread);
   }
 
-  public record Settings(String season, List<String> items, boolean full, boolean spread) {
+  public enum NightShare {
+    HALF,
+    FULL
+  }
+
+  public enum Timer {
+    SYNC,
+    SPREAD
+  }
+
+  public record Settings(String season, List<String> items, NightShare share, Timer timer) {
+    private static final int OPTIONS_START = 3;
+
+    public Settings {
+      items = List.copyOf(items);
+    }
+
     public static Settings parse(String plan) {
       var parts = List.of(plan.split("-", -1));
-      if (parts.size() < 3
-          || !List.of("half", "full").contains(parts.get(1))
-          || !List.of("sync", "spread").contains(parts.get(2))) {
+      if (parts.size() < OPTIONS_START) {
         throw new IllegalArgumentException("Invalid campaign settings");
       }
-      return new Settings(
-          parts.getFirst(),
-          parts.subList(3, parts.size()),
-          "full".equals(parts.get(1)),
-          "spread".equals(parts.get(2)));
+      return from(
+          parts.getFirst(), parts.subList(OPTIONS_START, parts.size()), parts.get(1), parts.get(2));
+    }
+
+    static Settings from(String season, List<String> items, String night, String timers) {
+      var share =
+          switch (night) {
+            case "half" -> NightShare.HALF;
+            case "full" -> NightShare.FULL;
+            default -> throw new IllegalArgumentException("Unknown night share");
+          };
+      var timer =
+          switch (timers) {
+            case "sync" -> Timer.SYNC;
+            case "spread" -> Timer.SPREAD;
+            default -> throw new IllegalArgumentException("Unknown timer");
+          };
+      return new Settings(season, items, share, timer);
+    }
+
+    public boolean full() {
+      return share == NightShare.FULL;
+    }
+
+    public boolean spread() {
+      return timer == Timer.SPREAD;
+    }
+
+    /** Validate the season and equipment before comparing canonical plan identities. */
+    public String identity() {
+      return Season.valueOf(season).name()
+          + "-"
+          + share
+          + "-"
+          + timer
+          + "-"
+          + CampaignPlanner.equipment(items);
     }
 
     public int fee() {
-      return CampaignPlanner.fee(items, spread);
+      return CampaignPlanner.fee(items, spread());
     }
 
     public IntFunction<Day> draws() {
-      return new CampaignPlanner().draws(Season.valueOf(season), items, full, spread);
+      return new CampaignPlanner().draws(Season.valueOf(season), items, full(), spread());
     }
   }
 
@@ -98,9 +156,21 @@ public final class WorldCampaign {
       int stepMinutes,
       List<String> draws,
       List<Round> seasons,
-      Finale.Rules finale) {}
+      Finale.Rules finale) {
+    public Rules {
+      prices = Snapshots.ordered(prices);
+      nightShares = List.copyOf(nightShares);
+      draws = List.copyOf(draws);
+      seasons = List.copyOf(seasons);
+    }
+  }
 
-  public record Weather(String version, List<Double> temperatureC, List<Double> sun) {}
+  public record Weather(String version, List<Double> temperatureC, List<Double> sun) {
+    public Weather {
+      temperatureC = List.copyOf(temperatureC);
+      sun = List.copyOf(sun);
+    }
+  }
 
   public static Weather weather(int seed) {
     return Finale.weather(seed);
@@ -113,7 +183,11 @@ public final class WorldCampaign {
 
   public record FinaleCause(String code, int count) {}
 
-  public record FinaleForecast(String season, Map<String, Double> sites) {}
+  public record FinaleForecast(String season, Map<String, Double> sites) {
+    public FinaleForecast {
+      sites = Snapshots.ordered(sites);
+    }
+  }
 
   public record FinaleSummary(
       List<String> owned,
@@ -123,7 +197,21 @@ public final class WorldCampaign {
       int stars,
       String days,
       List<FinaleCause> causes,
-      List<FinaleForecast> forecast) {}
+      List<FinaleForecast> forecast) {
+    public FinaleSummary {
+      owned = List.copyOf(owned);
+      causes = List.copyOf(causes);
+      forecast = List.copyOf(forecast);
+    }
+  }
+
+  public static int finaleCode(String key) {
+    return parseFinale(key).index();
+  }
+
+  public static List<FinaleForecast> forecast(String key) {
+    return parseFinale(key).forecast();
+  }
 
   public static FinaleSummary finale(String key, int seed) {
     return parseFinale(key).summary(seed);
@@ -144,7 +232,11 @@ public final class WorldCampaign {
     OVER
   }
 
-  public record HardSite(List<Double> readings, double peak, int step, Risk risk) {}
+  public record HardSite(List<Double> readings, double peak, int step, Risk risk) {
+    public HardSite {
+      readings = List.copyOf(readings);
+    }
+  }
 
   public record HardDay(
       String weather,
@@ -153,7 +245,12 @@ public final class WorldCampaign {
       int step,
       boolean late,
       Map<String, HardSite> sites,
-      Map<String, List<Integer>> charge) {}
+      Map<String, List<Integer>> charge) {
+    public HardDay {
+      sites = Snapshots.ordered(sites);
+      charge = Snapshots.series(charge);
+    }
+  }
 
   public record Plan(
       String season,
@@ -168,7 +265,12 @@ public final class WorldCampaign {
       boolean gridStar,
       boolean carsStar,
       double bill,
-      @Nullable Reason reason) {}
+      @Nullable Reason reason) {
+    public Plan {
+      owned = List.copyOf(owned);
+      days = List.copyOf(days);
+    }
+  }
 
   public record Bill(
       double energy, double batteryEnergy, double network, double lostSolar, double total) {}
@@ -182,5 +284,10 @@ public final class WorldCampaign {
       double worstRelativeLoading,
       Bill bill,
       double curtailedKwh,
-      Map<String, List<Integer>> charge) {}
+      Map<String, List<Integer>> charge) {
+    public Day {
+      sites = Snapshots.series(sites);
+      charge = Snapshots.series(charge);
+    }
+  }
 }

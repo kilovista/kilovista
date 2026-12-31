@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useMemo, useState, type CSSProperties } from 'react';
+import { useReadScope } from './use-read-scope';
 import { areaLabel, adviceText, describe, comparisonText } from './year-copy';
 import { Verdict, Hint } from './Outcome';
 import { PrimaryButton } from '../../ui/PrimaryButton';
@@ -13,7 +14,7 @@ import { begin, initial } from './world-game';
 import { planKey } from '../world-campaign';
 import type { Source } from './year-replay';
 import { type Archive, type Library } from './Years';
-import { identity, years, writeYears, type Year } from './year-store';
+import { removeYear, type Year } from './year-store';
 import { encode } from './year-code';
 import { api, changedDays, replayYear, challengeTrial } from './year-replay';
 import { adviceKind, cause, field, explain } from './year-field';
@@ -27,6 +28,7 @@ function inspect({ game, launch }: Library, y: Year, n: number) {
     {
       ...startTrial(game),
       seed: y.seed,
+      seasons: y.seasons,
       owned: [],
       added: order.filter((k) => y.finale.items.includes(k)),
       full: y.finale.night === 'full',
@@ -50,14 +52,15 @@ export function Detail(props: Library & { archive: Single }) {
   const action = actionFor(archive);
   const rival = action === 'challenge' && !!available;
   const watch = (n: number) => inspect(props, y, n);
-  async function proceed() {
-    const entry = history.state;
+  const beginRead = useReadScope();
+  async function proceed(signal: AbortSignal) {
     if (!area) {
       launch(fresh(source, y.seed));
       return;
     }
     if (!advice) {
-      const answer = await api().getRivalAdvice({
+      const client = api(signal);
+      const answer = await client.getRivalAdvice({
         seed: y.seed,
         seasons: y.seasons,
         finale: y.finale,
@@ -65,33 +68,32 @@ export function Detail(props: Library & { archive: Single }) {
       if (answer.version !== y.version) {
         throw Error();
       }
-      const after = await changedDays(y, answer.change);
-      if (history.state === entry) {
+      const after = await changedDays(y, answer.change, client);
+      if (!signal.aborted) {
         open({ ...archive, advice: { ...answer, after } });
       }
     } else if (advice.change || rival) {
-      await resume();
+      await resume(signal);
     } else {
       launch(fresh(source, y.seed));
     }
   }
-  async function resume() {
-    const entry = history.state;
+  async function resume(signal: AbortSignal) {
     if (!advice) {
       return;
     }
-    const run = await replayYear(source, y);
+    const run = await replayYear(source, y, signal);
     if (!run) {
       throw Error();
     }
-    if (history.state !== entry) {
+    if (signal.aborted) {
       return;
     }
     if (advice.change) {
       launch(run.game, advised(run.trial, { dominant: false, changes: advice.change.changes }));
     } else {
-      const trial = await challengeTrial(run.trial);
-      if (history.state === entry) {
+      const trial = await challengeTrial(run.trial, signal);
+      if (!signal.aborted) {
         launch(run.game, trial, 'rival');
       }
     }
@@ -99,12 +101,17 @@ export function Detail(props: Library & { archive: Single }) {
   async function act() {
     wait(true);
     say('');
+    const signal = beginRead();
     try {
-      await proceed();
+      await proceed(signal);
     } catch {
-      say(t('years.retry'));
+      if (!signal.aborted) {
+        say(t('years.retry'));
+      }
     } finally {
-      wait(false);
+      if (!signal.aborted) {
+        wait(false);
+      }
     }
   }
   const deleting = useRef(false);
@@ -112,7 +119,7 @@ export function Detail(props: Library & { archive: Single }) {
     if (deleting.current) {
       return;
     }
-    if (writeYears(years().filter((row) => identity(row) !== identity(y)))) {
+    if (removeYear(y)) {
       deleting.current = true;
       history.back();
     } else {
@@ -237,22 +244,7 @@ export function Versus(props: Library & { result: Result }) {
 export function Title({ text }: { text: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    const title = ref.current!;
-    function fit() {
-      title.style.removeProperty('font-size');
-      let size = parseFloat(getComputedStyle(title).fontSize);
-      while (
-        size > 16 &&
-        title.scrollHeight > 2.1 * parseFloat(getComputedStyle(title).lineHeight)
-      ) {
-        size--;
-        title.style.fontSize = size + 'px';
-      }
-    }
-    fit();
-    title.focus();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    ref.current?.focus();
   }, [text]);
   return (
     <h2 tabIndex={-1} ref={ref}>
@@ -261,7 +253,11 @@ export function Title({ text }: { text: string }) {
   );
 }
 export function fresh(source: Source, seed: number) {
-  return { ...begin(source.rules, source.cached(planKey(initial(source.rules)))!), seed };
+  const plan = source.cached(planKey(initial(source.rules)));
+  if (!plan) {
+    throw new Error('The first season must be loaded before starting a year');
+  }
+  return { ...begin(source.rules, plan), seed };
 }
 
 function Chart({
@@ -386,8 +382,11 @@ function CopyCode({ year }: { year: Year }) {
     }
   }
   return (
-    <button type="button" onClick={() => void copy()} onBlur={() => copied('')} aria-live="polite">
-      {copyLabel || t('years.copy')}
-    </button>
+    <>
+      <button type="button" onClick={() => void copy()} onBlur={() => copied('')}>
+        {copyLabel || t('years.copy')}
+      </button>
+      <output className="world-sr-only">{copyLabel}</output>
+    </>
   );
 }

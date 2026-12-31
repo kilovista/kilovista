@@ -30,10 +30,11 @@ public final class ThermalComfort {
       double middle = start + (end - start) / 2;
       if (comparisonTemperature(air, middle, lowerC) < lowerC) {
         underSeconds += end - start;
-        underDegreeSeconds -= air.integralDifferenceBetween(lowerC, start, end);
+        // Crossing and integral evaluations can round to opposite sides of the boundary.
+        underDegreeSeconds += Math.max(0, -air.integralDifferenceBetween(lowerC, start, end));
       } else if (comparisonTemperature(air, middle, upperC) > upperC) {
         overSeconds += end - start;
-        overDegreeSeconds += air.integralDifferenceBetween(upperC, start, end);
+        overDegreeSeconds += Math.max(0, air.integralDifferenceBetween(upperC, start, end));
       }
     }
     return new Assessment(underSeconds, overSeconds, underDegreeSeconds, overDegreeSeconds);

@@ -108,9 +108,9 @@ export function DistrictPanel({ district, baseline, step }: Reading & { baseline
     { label: t('block'), name: t('labelsDistrict.connection'), series: district.blockRatio },
   ];
   const next = district.substationRatio.findIndex(
-    (_, i) => i >= step && assets.some((a) => a.series[i]! >= 1),
+    (_, i) => i >= step && assets.some((a) => (a.series[i] ?? 0) >= 1),
   );
-  const warning = assets.find((a) => a.series[next]! >= 1);
+  const warning = next < 0 ? undefined : assets.find((a) => (a.series[next] ?? 0) >= 1);
   const goals = [
     { label: t('limit'), met: district.substationRatio[step]! < 1 },
     { label: t('ready'), met: district.carsReady === district.cars },

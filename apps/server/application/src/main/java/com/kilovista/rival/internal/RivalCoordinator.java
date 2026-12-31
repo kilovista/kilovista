@@ -12,7 +12,9 @@ import com.kilovista.engine.RivalMatch.Work;
 import com.kilovista.result.api.JobResults;
 import com.kilovista.result.api.JobResults.Snapshot;
 import com.kilovista.result.api.RunStatus;
+import com.kilovista.rival.internal.RivalRepository.Dispatch;
 import com.kilovista.rival.internal.RivalRepository.State;
+import io.kilovista.messaging.RivalMessages;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import io.micrometer.observation.transport.ReceiverContext;
@@ -24,19 +26,30 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /** Owns the transaction that admits a game, accepts a portion or advances a round. */
 @Component
 final class RivalCoordinator {
+  static final class InvalidKey extends IllegalArgumentException {
+    private static final long serialVersionUID = 1L;
+  }
+
+  static final class Conflict extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+  }
+
+  static final class Missing extends RuntimeException {
+    private static final long serialVersionUID = 1L;
+  }
+
   private final RivalRepository runs;
+  private final RivalCapacity capacity;
 
   private final TransactionTemplate tx;
 
@@ -44,7 +57,7 @@ final class RivalCoordinator {
 
   private final ApplicationEventPublisher events;
 
-  static final String TRACE = "traceparent";
+  static final String TRACE = RivalMessages.TRACE;
 
   private final ObservationRegistry observations;
 
@@ -54,6 +67,7 @@ final class RivalCoordinator {
 
   RivalCoordinator(
       RivalRepository runs,
+      RivalCapacity capacity,
       PlatformTransactionManager manager,
       JobResults results,
       ApplicationEventPublisher events,
@@ -62,6 +76,7 @@ final class RivalCoordinator {
     this.observations = observations;
     this.broker = broker;
     this.runs = runs;
+    this.capacity = capacity;
     this.tx = new TransactionTemplate(manager);
     this.results = results;
     this.events = events;
@@ -73,38 +88,38 @@ final class RivalCoordinator {
 
   UUID submit(String key, Game game) {
     if (key.isBlank() || key.length() > 128) {
-      throw new IllegalArgumentException("KEY");
+      throw new InvalidKey();
     }
     MATCH.validate(game);
     var headers = new HashMap<String, String>();
     var context =
         new SenderContext<Map<String, String>>((ignored, name, value) -> headers.put(name, value));
     context.setCarrier(headers);
-    // Looking up the broker can be slow, so it happens before the transaction takes its locks.
-    boolean online = broker.resolved();
     return Observation.createNotStarted("rival.submit", () -> context, observations)
         .observe(
             () ->
                 Objects.requireNonNull(
-                    tx.execute(ignored -> admit(key, game, headers.get(TRACE), online))));
+                    tx.execute(ignored -> admit(key, game, headers.get(TRACE)))));
   }
 
-  private UUID admit(String key, Game game, @Nullable String traceparent, boolean online) {
+  private UUID admit(String key, Game game, @Nullable String traceparent) {
     var existing = runs.lockRequest(key);
     if (existing != null) {
       if (!runs.game(existing).equals(game)) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT);
+        throw new Conflict();
       }
       return existing;
     }
+    int slot = capacity.claim();
     var id = results.enqueue();
     runs.insert(id, key, game, traceparent);
-    advance(id, game, List.of(), online);
+    capacity.assign(slot, id);
+    advance(id, game, List.of());
     return id;
   }
 
   State get(UUID id) {
-    return runs.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    return runs.find(id).orElseThrow(Missing::new);
   }
 
   State cancel(UUID id) {
@@ -118,12 +133,17 @@ final class RivalCoordinator {
       UUID id, RunStatus status, @Nullable String answer, @Nullable String failure) {
     results.finish(id, status);
     runs.finish(id, answer, failure);
+    capacity.release(id);
     var state = get(id);
     results.progress(id, state.snapshot(), state.done(), state.total());
     return state;
   }
 
-  void receive(String message, boolean dead) {
+  boolean receive(String message, boolean dead) {
+    return receive(message, dead, 0);
+  }
+
+  boolean receive(String message, boolean dead, int attempt) {
     JsonNode node;
     UUID id;
     try {
@@ -132,24 +152,28 @@ final class RivalCoordinator {
           || !node.path("round").isInt()
           || !node.path("portion").isInt()
           || !node.path("version").isString()) {
-        return;
+        return false;
       }
-      id = UUID.fromString(node.path("id").asString());
+      var identifier = node.path("id").asString();
+      id = UUID.fromString(identifier);
+      if (!id.toString().equalsIgnoreCase(identifier)) {
+        return false;
+      }
     } catch (JacksonException | IllegalArgumentException malformed) {
       // An unidentifiable message cannot settle an assignment. Recovery will reissue it.
-      return;
+      return false;
     }
-    boolean online = broker.resolved();
-    tx.executeWithoutResult(ignored -> accept(id, node, dead, online));
+    return Boolean.TRUE.equals(tx.execute(ignored -> accept(id, node, dead, attempt)));
   }
 
-  private void accept(UUID id, JsonNode node, boolean dead, boolean online) {
+  private boolean accept(UUID id, JsonNode node, boolean dead, int attempt) {
     if (!results.lockActive(id)) {
-      return;
+      return true;
     }
-    var task = runs.pending(id, node.path("round").asInt(), node.path("portion").asInt());
+    var task =
+        runs.pending(id, node.path("round").asInt(), node.path("portion").asInt(), attempt, dead);
     if (task == null) {
-      return;
+      return true;
     }
     var state = get(id);
     if (!RivalMatch.VERSION.equals(state.version())
@@ -157,22 +181,26 @@ final class RivalCoordinator {
       finish(id, RunStatus.FAILED, null, "Incompatible rival rules");
     } else if (dead) {
       // The worker may have failed to decode the task itself. Only its identity is required.
-      finish(id, RunStatus.FAILED, null, "Portion failed after three attempts");
+      finish(id, RunStatus.FAILED, null, "Portion processing failed");
     } else {
-      store(state, JSON.readValue(task, Work.class), node, online);
+      return store(state, JSON.readValue(task, Work.class), node);
     }
+    return true;
   }
 
-  private void store(State state, Work work, JsonNode node, boolean online) {
+  private boolean store(State state, Work work, JsonNode node) {
     Result result;
     try {
       result = JSON.treeToValue(node, Result.class);
     } catch (JacksonException invalid) {
       // Keep the assignment pending for the recovery sweep.
-      return;
+      return false;
     }
-    if (!work.accepts(result) || !runs.store(result)) {
-      return;
+    if (!work.accepts(result)) {
+      return false;
+    }
+    if (!runs.store(result)) {
+      return true;
     }
     var id = state.id();
     if (RunStatus.QUEUED.databaseValue().equals(state.status())) {
@@ -188,11 +216,12 @@ final class RivalCoordinator {
       Observation.createNotStarted("rival.choose", () -> context, observations)
           .contextualName("choose after round " + state.round())
           .highCardinalityKeyValue("rival.round", Integer.toString(state.round()))
-          .observe(() -> advance(id, runs.game(id), rounds, online));
+          .observe(() -> advance(id, runs.game(id), rounds));
     }
+    return true;
   }
 
-  private void advance(UUID id, Game game, List<List<Result>> rounds, boolean online) {
+  private void advance(UUID id, Game game, List<List<Result>> rounds) {
     var step = MATCH.next(id, game, rounds);
     runs.updateScore(id, step);
     if (step.answer().isPresent()) {
@@ -200,9 +229,7 @@ final class RivalCoordinator {
       return;
     }
     runs.startRound(id, step.work());
-    if (online) {
-      step.work().forEach(events::publishEvent);
-    }
+    events.publishEvent(new Dispatch(id, rounds.size() + 1, 0));
     results.progress(
         id,
         new Snapshot(rounds.size() + 1, step.start(), step.left(), step.bestSafe(), step.days()),
@@ -210,18 +237,38 @@ final class RivalCoordinator {
         step.work().size());
   }
 
-  // RivalWorker skips records older than this two-minute reissue interval.
+  // The outbox retries unacknowledged sends. Only reissue work already sent to Kafka.
   @Scheduled(fixedDelay = 10000)
-  void recover() {
-    var ids = runs.stalled();
-    if (ids.isEmpty() || !broker.resolved()) {
-      return;
+  void sweep() {
+    expire();
+    if (available()) {
+      recover();
     }
-    for (var id : ids) {
+  }
+
+  void expire() {
+    for (var id : capacity.expired()) {
+      var expired =
+          tx.execute(
+              ignored -> {
+                if (!results.lockActive(id) || !capacity.stillExpired(id)) {
+                  return false;
+                }
+                finish(id, RunStatus.FAILED, null, "Rival progress timed out");
+                return true;
+              });
+      if (Boolean.TRUE.equals(expired)) {
+        capacity.recordExpiry();
+      }
+    }
+  }
+
+  void recover() {
+    for (var id : runs.stalled()) {
       tx.executeWithoutResult(
           ignored -> {
             if (results.lockActive(id)) {
-              runs.claimRetry(id).forEach(events::publishEvent);
+              runs.claimRetry(id).ifPresent(events::publishEvent);
             }
           });
     }

@@ -6,6 +6,7 @@ import { useLiveNumbers } from '../../ui/LiveNumber';
 import { interpolate, useDisplay, useMinutes } from '../display-clock';
 import { PrimaryButton } from '../../ui/PrimaryButton';
 import { Slider } from '../../ui/Slider';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../ui/UiIcon';
 import { clock as time, prices, range, supply } from '../../ui/format';
@@ -203,13 +204,18 @@ function Playback({ night }: { night: Night }) {
   const energy = step === a ? data.arrivalWh : choice.carEnergyWh[step - 1]!;
   const target = data.arrivalWh + data.needWh;
   useMinutes(step);
+  const timeBar = useRef<HTMLProgressElement>(null);
+  const battery = useRef<HTMLProgressElement>(null);
   useDisplay((position) => {
-    const bars = document.querySelectorAll('progress');
-    if (bars.length !== 2) {
+    if (!timeBar.current || !battery.current) {
       return;
     }
-    bars[0]!.value = position - a;
-    bars[1]!.value = interpolate(energy, choice.carEnergyWh[step] ?? energy, position - step);
+    timeBar.current.value = position - a;
+    battery.current.value = interpolate(
+      energy,
+      choice.carEnergyWh[step] ?? energy,
+      position - step,
+    );
   });
   const points = choice.houseW
     .slice(a, step + 1)
@@ -222,7 +228,7 @@ function Playback({ night }: { night: Night }) {
         {t('lesson.meter.power')}
         <strong data-overload={overload}>{label}</strong>
       </div>
-      <progress aria-label={t('cases.homeSubtitle')} value={step - a} max={b - a} />
+      <progress ref={timeBar} aria-label={t('cases.homeSubtitle')} value={step - a} max={b - a} />
       <div className="night-plot">
         <b>
           {t('lesson.meter.limit')} · {kilo(limitW)} kW · {supply(limitW)}
@@ -256,7 +262,7 @@ function Playback({ night }: { night: Night }) {
           {live.energy(energy)} / {kilo(target)} kWh
         </strong>
       </div>
-      <progress aria-label={t('lesson.meter.car')} max={target} value={energy} />
+      <progress ref={battery} aria-label={t('lesson.meter.car')} max={target} value={energy} />
     </>
   );
 }

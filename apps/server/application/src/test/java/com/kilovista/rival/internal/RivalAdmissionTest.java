@@ -3,10 +3,12 @@
 
 package com.kilovista.rival.internal;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.kilovista.result.api.JobProgress;
 import com.kilovista.result.api.JobResults;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.Collections;
@@ -27,13 +29,15 @@ class RivalAdmissionTest {
     var runs =
         new RivalCoordinator(
             new RivalRepository(mock(JdbcTemplate.class)),
+            mock(RivalCapacity.class),
             mock(PlatformTransactionManager.class),
             results,
             mock(ApplicationEventPublisher.class),
             mock(RivalBroker.class),
             ObservationRegistry.NOOP);
     return MockMvcBuilders.standaloneSetup(
-            new RivalController(runs, results), new RivalController.AdviceController())
+            new RivalController(runs, mock(JobProgress.class)),
+            new RivalController.AdviceController())
         .build();
   }
 
@@ -104,7 +108,6 @@ class RivalAdmissionTest {
   }
 
   @Test
-  @SuppressWarnings("PMD.UnitTestContainsTooManyAsserts")
   void reportsUnaffordablePurchasesBeforeAdmission() throws Exception {
     var response =
         mvc()
@@ -123,10 +126,15 @@ class RivalAdmissionTest {
           """))
             .andReturn()
             .getResponse();
-    assertEquals(400, response.getStatus(), "Invalid game");
-    assertEquals(
-        "WINTER",
-        RivalRepository.JSON.readTree(response.getContentAsString()).path("season").asString(),
-        "Season of overspending");
+    assertAll(
+        () -> assertEquals(400, response.getStatus(), "Invalid game"),
+        () ->
+            assertEquals(
+                "WINTER",
+                RivalRepository.JSON
+                    .readTree(response.getContentAsString())
+                    .path("season")
+                    .asString(),
+                "Season of overspending"));
   }
 }

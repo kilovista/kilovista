@@ -5,7 +5,6 @@ package com.kilovista.engine.world;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,10 +18,13 @@ public enum Season {
   SPRING("2027-05-15", 14),
   SUMMER("2027-07-17", 27);
 
+  /** Stable save order, independent of enum declaration order. */
+  public static final List<Season> YEAR = List.of(AUTUMN, WINTER, SPRING, SUMMER);
+
   private static final double CLOUDY_MIDPOINT = .375;
 
   private static final Map<Season, List<Double>> CLEAR_SKY =
-      Arrays.stream(values())
+      YEAR.stream()
           .collect(
               Collectors.toUnmodifiableMap(
                   s -> s,
@@ -33,7 +35,7 @@ public enum Season {
   private final double meanC;
 
   Season(String date, double meanC) {
-    noon = LocalDate.parse(date).atTime(12, 0).atZone(WorldTime.ZONE).toInstant();
+    noon = WorldTime.noon(LocalDate.parse(date));
     this.meanC = meanC;
   }
 
@@ -47,9 +49,7 @@ public enum Season {
 
   /** The winter stress draw applies its cold offset from 17:00 until 22:00. */
   public double outdoorC(int step, WorldDay day) {
-    boolean snap = this == WINTER && day.offsetK() < -2;
-    boolean evening = step >= 20 && step < WorldTime.NIGHT_STEP;
-    return outdoorC(step) + (snap && !evening ? 0 : day.offsetK());
+    return outdoorC(step) + day.temperature().at(step);
   }
 
   public double ghi(int step) {
@@ -61,7 +61,7 @@ public enum Season {
   }
 
   public WorldDay trial(long seed, int index, Campaign candidate) {
-    return TrialDays.BASELINE.sample(seed, this, index, candidate);
+    return TrialDays.sample(seed, this, index, candidate);
   }
 
   public WorldDay draw(long seed, int index) {
@@ -78,21 +78,22 @@ public enum Season {
               random.nextDouble(0.3, 0.9),
               arrivals,
               random.nextDouble(0.8, 1));
-      case 2 ->
-          new WorldDay(
-              this == WINTER ? -candidate.coldK() : highOffset(),
-              random.nextDouble(0.25, 0.5),
-              arrivals);
+      case 2 -> cloudy(candidate, random.nextDouble(0.25, 0.5), arrivals);
       case 3 -> new WorldDay(clearOffset(), 1, arrivals, candidate.tripLimit(this));
       default -> throw new IllegalArgumentException("Expected draw 1 through 3");
     };
   }
 
+  private WorldDay cloudy(Campaign campaign, double sun, long arrivals) {
+    return this == WINTER
+        ? WorldDay.eveningFront(-campaign.coldK(), sun, arrivals)
+        : new WorldDay(highOffset(), sun, arrivals);
+  }
+
   public List<WorldDay> hardDays() {
     var campaign = Campaign.RIVERSIDE;
-    double offset = this == WINTER ? -campaign.coldK() : highOffset();
     return List.of(
-        new WorldDay(offset, CLOUDY_MIDPOINT, 0),
+        cloudy(campaign, CLOUDY_MIDPOINT, 0),
         new WorldDay(clearOffset(), 1, 0, campaign.tripLimit(this)));
   }
 

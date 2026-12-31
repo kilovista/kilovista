@@ -3,10 +3,10 @@
 
 package com.kilovista.engine.world.district;
 
-import static com.kilovista.engine.world.district.WorldCampaignTable.BATTERY;
-import static com.kilovista.engine.world.district.WorldCampaignTable.ITEMS;
-import static com.kilovista.engine.world.district.WorldCampaignTable.PRICES;
-import static com.kilovista.engine.world.district.WorldCampaignTable.SEED;
+import static com.kilovista.engine.world.district.CampaignRules.BATTERY;
+import static com.kilovista.engine.world.district.CampaignRules.ITEMS;
+import static com.kilovista.engine.world.district.CampaignRules.PRICES;
+import static com.kilovista.engine.world.district.CampaignRules.SEED;
 
 import com.kilovista.engine.RivalMatch;
 import com.kilovista.engine.WorldCampaign.Bill;
@@ -40,7 +40,7 @@ public final class CampaignPlanner {
     }
     var campaign = Campaign.RIVERSIDE;
     var rounds = new ArrayList<Round>();
-    for (var season : Season.values()) {
+    for (var season : Season.YEAR) {
       rounds.add(
           new Round(
               season.name(),
@@ -68,7 +68,7 @@ public final class CampaignPlanner {
     return plan(season, equipment(items), full, spread);
   }
 
-  private static int equipment(List<String> items) {
+  public static int equipment(List<String> items) {
     return equipment(items, ITEMS);
   }
 
@@ -192,20 +192,20 @@ public final class CampaignPlanner {
   static List<double[]> readings(Preview preview, int stationKva) {
     var run = preview.day();
     var plan = preview.dispatch();
-    int count = run.a().length;
+    int count = run.a().size();
     var a = new double[count];
     var b = new double[count];
     var block = new double[count];
     var sub = new double[count];
     for (int i = 0; i < count; i++) {
-      double left = plan.left().delta()[i];
-      double right = plan.right().delta()[i];
-      a[i] = signed(run.a()[i], left, preview.ratingA(), CampaignPhysics.REVERSE_LIMIT);
-      b[i] = signed(run.b()[i], right, preview.ratingB(), CampaignPhysics.REVERSE_LIMIT);
+      double left = plan.left().delta().at(i);
+      double right = plan.right().delta().at(i);
+      a[i] = signed(run.a().get(i), left, preview.ratingA(), CampaignPhysics.REVERSE_LIMIT);
+      b[i] = signed(run.b().get(i), right, preview.ratingB(), CampaignPhysics.REVERSE_LIMIT);
       var connection = run.connections().get(i);
       block[i] = Math.copySign(connection.connectionRatio(), connection.connectionW());
-      double delta = left + right + plan.sub().watts()[i];
-      sub[i] = signed(run.sub()[i], delta, stationKva, 1);
+      double delta = left + right + plan.sub().watts().at(i);
+      sub[i] = signed(run.sub().get(i), delta, stationKva, 1);
     }
     return List.of(a, b, block, sub);
   }

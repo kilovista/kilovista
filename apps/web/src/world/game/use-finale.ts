@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { backBy, gameEntry, pushStage } from '../../navigation/game-history';
 import { useTranslation } from 'react-i18next';
 import { saveYear } from './year-store';
 import { matchesCampaign } from './use-session';
 import { useRival } from './use-rival';
 import { useRef, useEffectEvent, useMemo, useEffect, useState } from 'react';
-import { createKilovistaClient, type FinaleDay, type FinaleSummary } from '../../api/client';
+import { finaleRequests } from './finale-requests';
 import { failure } from '../world-campaign';
 import {
   advised,
@@ -23,97 +24,8 @@ import {
 } from './finale-state';
 import type { Game } from './world-game';
 
-function requests(seed: number) {
-  const client = createKilovistaClient(location.origin, (url, options) =>
-    fetch(url, { ...options, signal: AbortSignal.timeout(15000) }),
-  );
-  // Share the limit across overlapping runs, even if a player skips and retries.
-  const queue: Array<() => void> = [];
-  let active = 0;
-  async function summary(key: string) {
-    if (active === 3) {
-      await new Promise<void>((resolve) => queue.push(resolve));
-    } else {
-      active++;
-    }
-    try {
-      return await client.getCampaignFinale(key, seed);
-    } finally {
-      const next = queue.shift();
-      if (next) {
-        next();
-      } else {
-        active--;
-      }
-    }
-  }
-  const cache = new Map<string, Promise<FinaleSummary | FinaleDay>>();
-  function read(key: string, n?: number) {
-    const id = key + '/' + (n ?? '');
-    const hit = cache.get(id);
-    if (hit) {
-      cache.delete(id);
-      cache.set(id, hit);
-      return hit;
-    }
-    const pending = n ? client.getCampaignFinaleDay(key, n, seed) : summary(key);
-    cache.set(id, pending);
-    if (cache.size > 32) {
-      cache.delete(cache.keys().next().value!);
-    }
-    void pending.catch(() => {
-      if (cache.get(id) === pending) {
-        cache.delete(id);
-      }
-    });
-    return pending;
-  }
-  return { read, previews: previewQueue(read) };
-}
-
-// Reserve a request slot for a click. Replace queued work on plan or tab changes.
-type Job = { key: string; accept: (forecast: FinaleSummary['forecast']) => void };
-function previewQueue(read: (key: string) => Promise<FinaleSummary | FinaleDay>) {
-  let jobs: Job[] = [];
-  let running = 0;
-  function pump() {
-    while (running < 2 && jobs.length) {
-      const batch = jobs;
-      const job = jobs.shift()!;
-      running++;
-      void read(job.key)
-        .then(
-          (data) => {
-            if (jobs === batch && 'forecast' in data) {
-              job.accept(data.forecast);
-            }
-          },
-          () => {
-            /* A failed preview leaves the action available for a direct retry. */
-          },
-        )
-        .finally(() => {
-          running--;
-          pump();
-        });
-    }
-  }
-  return (batch: Job[]) => {
-    jobs = batch;
-    pump();
-    return () => {
-      jobs = [];
-    };
-  };
-}
-function push(stage: string, number?: number) {
-  history.pushState(
-    { ...history.state, stage, number, depth: (history.state?.depth ?? 0) + 1 },
-    '',
-  );
-}
 function outdated(
-  id: string,
+  id: string | undefined,
   entry: { current: string | undefined } | undefined,
   retired: string | undefined,
 ) {
@@ -127,6 +39,23 @@ function samePlan(a: Trial, b: Trial) {
     a.added.join() === b.added.join()
   );
 }
+function restoreTrial(
+  old: Trial | undefined,
+  stage: ReturnType<typeof gameEntry>['stage'],
+  number: number | undefined,
+): Trial | undefined {
+  if (!old || !stage) {
+    return;
+  }
+  if (stage === 'plan') {
+    return replan(old);
+  }
+  if (stage === 'day' && number) {
+    return { ...old, phase: 'day', number, detail: undefined };
+  }
+  return old.summary ? { ...old, phase: 'result', error: undefined } : undefined;
+}
+
 export function useFinale(
   again: (hint?: Game['reminder']) => void,
   entry?: { current: string | undefined },
@@ -135,23 +64,35 @@ export function useFinale(
   const { t } = useTranslation('world');
   function store(s: Trial) {
     const result = { ...finish(s), stored: saveYear(s, (n) => t('years.year', { n })) };
-    if (history.state?.stage === 'result') {
-      history.replaceState({ ...history.state, attempt: result }, '');
+    if (gameEntry().stage === 'result') {
+      history.replaceState({ ...gameEntry(), attempt: result }, '');
     }
     return result;
   }
   const restored = useEffectEvent((s: Trial) => (s.stored === undefined ? store(s) : s));
+  const advice = useRef<{ plan: Trial; id?: string } | undefined>(undefined);
   const retired = useRef<string | undefined>(undefined);
   const rival = useRival();
   const [trial, set] = useState<Trial>();
   const seed = trial?.seed ?? 1;
-  const { read, previews } = useMemo(() => requests(seed), [seed]);
+  const { read, previews } = useMemo(() => finaleRequests(seed), [seed]);
+  const comparison =
+    trial && !trial.effects && (trial.phase === 'play' || trial.phase === 'result')
+      ? trial.summary
+      : undefined;
+  const comparisonTrial = useEffectEvent(() => trial);
   useEffect(() => {
-    if (!trial?.summary || trial.effects || (trial.phase !== 'play' && trial.phase !== 'result')) {
+    const trial = comparisonTrial();
+    if (!trial || !comparison) {
       return;
     }
-    void effects(trial, read).then((rows) => {
-      const state = history.state;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void effects(trial, (key) => read(key, signal)).then((rows) => {
+      if (signal.aborted) {
+        return;
+      }
+      const state = gameEntry();
       if (state?.stage === 'result' && state.attempt && samePlan(state.attempt, trial)) {
         history.replaceState({ ...state, attempt: { ...state.attempt, effects: rows } }, '');
       }
@@ -159,33 +100,45 @@ export function useFinale(
         old && old.phase !== 'plan' && samePlan(old, trial) ? { ...old, effects: rows } : old,
       );
     });
-  }, [trial, read]);
+    return () => controller.abort();
+  }, [comparison, read]);
   const [season, show] = useState(0);
+  const day = trial?.phase === 'day' ? trial.number : undefined;
+  const missing = trial?.phase === 'day' ? day && !trial.detail : !trial?.summary;
+  const plan = trial && !trial.error && missing ? keyOf(trial) : undefined;
   useEffect(() => {
-    if (!trial || trial.error) {
+    if (!plan) {
       return;
     }
-    const day = trial.phase === 'day';
-    if (day && !trial.number) {
-      return;
-    }
-    if (day ? trial.detail : trial.summary) {
-      return;
-    }
+    const controller = new AbortController();
+    const { signal } = controller;
     function settle(patch: Partial<Trial>) {
-      set((old) => (old && old === trial ? { ...old, ...patch } : old));
+      if (signal.aborted) {
+        return;
+      }
+      set((old) => (old && keyOf(old) === plan && old.seed === seed ? { ...old, ...patch } : old));
     }
-    void read(keyOf(trial), day ? trial.number : undefined).then(
+    void read(plan, signal, day).then(
       (data) =>
         settle('day' in data ? { detail: data, step: data.day.worstStep } : { summary: data }),
       (error: unknown) => settle({ error: failure(error) }),
     );
-  }, [trial, read]);
+    return () => controller.abort();
+  }, [plan, seed, day, read]);
   useEffect(() => {
+    function belongsToSession(riverside: string | undefined) {
+      return !outdated(riverside, entry, retired.current) && (!entry || matchesCampaign(version));
+    }
     function restore() {
-      const { stage, attempt, watched, number, riverside } = history.state ?? {};
-      if (outdated(riverside, entry, retired.current) || (entry && !matchesCampaign(version))) {
+      const { stage, attempt, watched, number, riverside } = gameEntry();
+      const pending = advice.current;
+      advice.current = undefined;
+      if (!belongsToSession(riverside)) {
         set(undefined);
+        return;
+      }
+      if (stage === 'plan' && pending && pending.id === riverside) {
+        set(pending.plan);
         return;
       }
       if (watched) {
@@ -201,18 +154,7 @@ export function useFinale(
         );
         return;
       }
-      set((old) => {
-        if (!old || !stage) {
-          return undefined;
-        }
-        if (stage === 'plan') {
-          return replan(old);
-        }
-        if (stage === 'day') {
-          return { ...old, phase: number ? 'day' : 'result', number, detail: undefined };
-        }
-        return { ...old, phase: 'result', error: undefined };
-      });
+      set((old) => restoreTrial(old, stage, number));
     }
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
@@ -222,7 +164,7 @@ export function useFinale(
     set(next);
   }
   function open(game: Game) {
-    push('plan');
+    pushStage('plan');
     start(startTrial(game));
   }
   function run() {
@@ -230,8 +172,7 @@ export function useFinale(
       return;
     }
     rival.clearFailure();
-    push('result');
-    history.replaceState({ ...history.state, attempt: { ...trial, stored: undefined } }, '');
+    pushStage('result', { attempt: { ...trial, stored: undefined } });
     show(0);
     set(
       matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -243,12 +184,15 @@ export function useFinale(
     if (!trial) {
       return;
     }
-    push('day', number);
+    pushStage('day', { number });
     set({ ...trial, phase: 'day', number, detail: undefined });
   }
   function year(hint?: Game['reminder']) {
-    retired.current = history.state.riverside;
-    history.go(-history.state.depth);
+    const { riverside, depth } = gameEntry();
+    retired.current = riverside;
+    if (!backBy(depth ?? 0)) {
+      set(undefined);
+    }
     again(hint);
   }
   return {
@@ -274,10 +218,19 @@ export function useFinale(
         if (!answer) {
           return;
         }
-        window.addEventListener('popstate', () => set(advised(trial, answer)), { once: true });
-        history.go(-2);
+        const plan = advised(trial, answer);
+        advice.current = { plan, id: gameEntry().riverside };
+        if (!backBy(2)) {
+          advice.current = undefined;
+          set(plan);
+        }
       },
-      end: () => history.go(-history.state.depth - 1),
+      end: () => {
+        if (!backBy((gameEntry().depth ?? 0) + 1)) {
+          history.replaceState({ screen: 'start' }, '', '/');
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+      },
       refund: () => {
         if (trial.added.length) {
           set(returnPurchases(trial));

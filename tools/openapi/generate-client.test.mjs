@@ -26,8 +26,10 @@ test('OpenAPI includes every implemented route and SSE reset contract', () => {
     operations.sort((left, right) => left.localeCompare(right)),
     [
       'cancelRival',
+      'cancelRivalLegacy',
       'getCampaignFinale',
       'getCampaignFinaleDay',
+      'getCampaignFinaleForecast',
       'getCampaignPlan',
       'getCampaignRules',
       'getCampaignTutorial',
@@ -47,6 +49,10 @@ test('OpenAPI includes every implemented route and SSE reset contract', () => {
   const finale = '/api/v1/campaign/finales/{plan}';
   assert.equal(document.paths[finale].get.operationId, 'getCampaignFinale');
   assert.equal(document.paths[finale + '/days/{number}'].get.operationId, 'getCampaignFinaleDay');
+  assert.equal(document.paths[finale + '/forecast'].get.parameters.length, 1);
+  const runs = '/api/v1/campaign/rivals/{id}';
+  assert.equal(document.paths[runs + '/cancel'].post.operationId, 'cancelRival');
+  assert.equal(document.paths[runs].delete.deprecated, true);
   const stream = document.paths['/api/v1/campaign/rivals/{id}/progress'].get;
   assert.equal(stream.parameters[0].name, 'Last-Event-ID');
   assert.deepEqual(stream.responses[200].content['text/event-stream']['x-sse-events'], {

@@ -3,7 +3,7 @@
 
 import { useTranslation } from 'react-i18next';
 import type { RivalAnswer, RivalStatus } from '../../api/client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Verdict, GoalRow, Hint, Ways } from './Outcome';
 import { useLabels } from './WorldGame';
 import type { Game } from './world-game';
@@ -12,7 +12,7 @@ import { chips, dot, seasons, raceProgress } from './finale-state';
 import type { Controller } from './use-finale';
 import { useAvailability } from './use-rival';
 import { useRivalLabels } from './rival-labels';
-import { savingVerb } from './year-copy';
+import { savedSeason, savingVerb } from './year-copy';
 import './Rival.css';
 
 type Props = { ctrl: Controller };
@@ -72,7 +72,8 @@ export function RivalPanel({ ctrl }: Props) {
 function Race({ ctrl }: Props) {
   const { t, i18n } = useTranslation('world');
   const { waiting, state } = ctrl.rival;
-  const number = (n: number) => new Intl.NumberFormat(i18n.language).format(n).replaceAll(' ', ' ');
+  const formatter = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
+  const number = (n: number) => formatter.format(n).replaceAll(' ', ' ');
   return (
     <div className="race">
       <header>
@@ -111,10 +112,12 @@ function useAdvice(answer?: RivalAnswer | null) {
   function benefit(item: string, reason: RivalAnswer['reason']) {
     if (reason && reason.causeDays > 0) {
       const night = reason.cause.endsWith('night peak');
-      const key = night && reason.causeDays === 1 ? 'nightAdj' : 'dayAdj';
-      const season = t(`rival.${key}.${reason.season as (typeof seasons)[number]}`, {
-        count: reason.causeDays,
-      });
+      const season = savedSeason(
+        t,
+        reason.season as (typeof seasons)[number],
+        reason.causeDays,
+        night,
+      );
       const text = t(night ? 'rival.nights' : 'rival.saved', {
         item,
         season,
@@ -170,9 +173,10 @@ function Comparison({ ctrl, answer: a }: Props & { answer: RivalAnswer }) {
   const { visible, more } = chips(a);
   const [phone, resize] = useState(() => matchMedia('(width < 900px)').matches);
   useEffect(() => {
-    const update = () => resize(matchMedia('(width < 900px)').matches);
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    const query = matchMedia('(width < 900px)');
+    const update = () => resize(query.matches);
+    query.addEventListener?.('change', update);
+    return () => query.removeEventListener?.('change', update);
   }, []);
   const other = a.playerWins ? a.best : a.score;
   function row(name: string, key: 'stars' | 'safe') {

@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -18,7 +19,8 @@ import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.web.servlet.HandlerMapping;
 
 final class ContractResponses {
-  private record Response(String route, int status, @Nullable String type, String body) {}
+  private record Response(
+      String route, int status, @Nullable String type, String body, Map<String, String> headers) {}
 
   private final List<Response> responses = new ArrayList<>();
 
@@ -60,9 +62,18 @@ final class ContractResponses {
       result = mvc.perform(asyncDispatch(result)).andReturn();
     }
     var response = result.getResponse();
+    var headers =
+        response.getHeaderNames().stream()
+            .collect(
+                Collectors.toMap(
+                    name -> name, name -> Objects.requireNonNull(response.getHeader(name))));
     responses.add(
         new Response(
-            route, response.getStatus(), response.getContentType(), response.getContentAsString()));
+            route,
+            response.getStatus(),
+            response.getContentType(),
+            response.getContentAsString(),
+            headers));
     return response;
   }
 }

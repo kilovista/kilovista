@@ -14,6 +14,15 @@ zenith and clockwise azimuth to 0.000001° with fixed delta-T.
 [pvlib 0.14.0](https://pypi.org/project/pvlib/0.14.0/) and follows 1,640 minute
 midpoints through plane irradiance, Faiman temperature, DC and AC power.
 The tests also compare interval energy and totals for each of eight runs.
+Java enforces tighter limits than the original data file for irradiance
+(1e-7 W/m²), temperature (1e-8 °C) and power (1e-6 W). The energy limits
+scale with duration.
+
+`RoofReferenceTest` uses the first minute of the daylight, night and
+low-load examples with monthly ΔT from pvlib, a coefficient of −0.004/K,
+5% other DC loss, 1% soiling and a separate 7 W standby load. The final
+command below reproduces those three observations. The standby rule is
+applied to the pvlib inverter output when AC generation is zero.
 
 The roof uses AC power to calculate generation, shared use, peak export and
 dinner coverage. These examples cover south at 35° and 75° and east at 75°.
@@ -27,6 +36,7 @@ NumPy 2.3.5 and pvlib 0.14.0 installed.
 ```sh
 python tools/validation/reproduce-spa.py
 python tools/validation/reproduce-pvwatts-v5.py
+python tools/validation/reproduce-pvwatts-v5.py --roof-checks
 ```
 
 Compare parsed numbers using the fixture tolerances. The SPA script groups

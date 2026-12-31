@@ -17,9 +17,17 @@ function updateFormats() {
   }
 }
 updateFormats();
-subscribe(updateFormats);
+let clock = getPreferences().clock;
+subscribe(() => {
+  const next = getPreferences().clock;
+  if (next !== clock) {
+    clock = next;
+    updateFormats();
+    i18n.emit('languageChanged', i18n.language);
+  }
+});
 
-await i18n.use(initReactI18next).init({
+void i18n.use(initReactI18next).init({
   defaultNS: defaultNamespace,
   fallbackLng: 'en',
   initAsync: false,
@@ -29,7 +37,10 @@ await i18n.use(initReactI18next).init({
   },
   lng: initialLanguage(),
   parseMissingKeyHandler: (key) => {
-    throw new Error(`Missing English translation: ${key}`);
+    if (import.meta.env.DEV) {
+      throw new Error(`Missing English translation: ${key}`);
+    }
+    return key;
   },
   resources,
   returnNull: false,
@@ -41,6 +52,7 @@ function updateDocument(language: string) {
     return;
   }
   document.documentElement.lang = language;
+  updateFormats();
   document.title = i18n.t('app.documentTitle');
 }
 

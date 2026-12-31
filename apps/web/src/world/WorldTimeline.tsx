@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { useRef } from 'react';
 import { useDisplay, useMinutes } from './display-clock';
 import { Slider } from '../ui/Slider';
 import { useTranslation } from 'react-i18next';
@@ -27,9 +28,9 @@ export function WorldTimeline({
 }) {
   const { t } = useTranslation('world');
   useMinutes(locked ? undefined : step);
+  const thumb = useRef<HTMLDivElement>(null);
   useDisplay((position) => {
-    const thumb = document.querySelector<HTMLElement>('.world-time-track .kv-thumb');
-    thumb?.style.setProperty('--position', (100 * position) / (worldStepCount - 1) + '%');
+    thumb.current?.style.setProperty('--position', (100 * position) / (worldStepCount - 1) + '%');
   });
   const again = step === worldStepCount - 1;
   return (
@@ -49,6 +50,7 @@ export function WorldTimeline({
       )}
       <div className="world-time-track">
         <Slider
+          thumbRef={thumb}
           ticks={12}
           disabled={locked}
           min={0}

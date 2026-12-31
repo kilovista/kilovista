@@ -16,7 +16,6 @@ import com.kilovista.engine.world.WorldEstate;
 import com.kilovista.engine.world.WorldRun;
 import com.kilovista.engine.world.WorldScenario;
 import com.kilovista.engine.world.WorldScenario.Timers;
-import com.kilovista.engine.world.WorldTime;
 import com.kilovista.engine.world.district.WorldDistrictRun.Site;
 import java.util.Arrays;
 import java.util.List;
@@ -100,7 +99,7 @@ class WorldSeasonTest {
       var planned = houses.get(id).car().orElseThrow();
       var actual = day.visit(planned, delays[planned.nightRank()]);
       int first = firstCharge(forecast, id);
-      int expected = Math.max(first, WorldTime.step(actual.arrival()));
+      int expected = Math.max(first, actual.arrivalStep());
       assertEquals(expected, firstCharge(run, id), "Only late arrivals move forecast starts");
       if (expected > first) {
         shifted++;
@@ -178,7 +177,7 @@ class WorldSeasonTest {
   @Test
   void solarLossUsesHouseholdSettlement() {
     var physics = new CampaignPhysics(2026);
-    var battery = WorldCampaignTable.BATTERY;
+    var battery = CampaignRules.BATTERY;
     var both = CampaignPhysics.INVERTERS;
     var summer = physics.evaluate(Season.SUMMER, both, true, false, battery);
     var winter = physics.evaluate(Season.WINTER, both, true, false, battery);

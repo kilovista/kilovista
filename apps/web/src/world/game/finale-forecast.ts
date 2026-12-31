@@ -97,12 +97,11 @@ export function useForecast({ trial, previews }: Controller) {
   const better =
     highest && highest.value >= 1
       ? (['full', 'spread'] as const)
-          .map((choice) => ({
-            choice,
-            change: reduction(current, next(choice), highest.site),
-          }))
-          .filter((row) => row.change)
-          .sort((a, b) => a.change!.delta - b.change!.delta)[0]
+          .flatMap((choice) => {
+            const change = reduction(current, next(choice), highest.site);
+            return change ? [{ choice, change }] : [];
+          })
+          .sort((a, b) => a.change.delta - b.change.delta)[0]
       : undefined;
   return {
     current,

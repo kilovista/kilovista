@@ -35,9 +35,14 @@ export function frame(view: OrthographicCamera, width: number, height: number) {
 }
 
 function Feed({ game, now }: Props & { now: Reading }) {
+  const invalidate = useThree((state) => state.invalidate);
   const peak = useMemo(
     () =>
-      Math.max(...game.data.facts.bakeryW!, ...game.data.choices.flatMap((c) => c.series.vansW!)),
+      Math.max(
+        1,
+        ...game.data.facts.bakeryW!,
+        ...game.data.choices.flatMap((c) => c.series.vansW!),
+      ),
     [game.data],
   );
   const wire = useRef<ShaderMaterial>(null);
@@ -46,10 +51,14 @@ function Feed({ game, now }: Props & { now: Reading }) {
     [],
   );
   function draw(row: Reading) {
-    const u = wire.current!.uniforms;
+    if (!wire.current) {
+      return;
+    }
+    const u = wire.current.uniforms;
     u.shop!.value = row.shop / peak;
     u.vans!.value = row.vans / peak;
     u.offset!.value = game.phase === 'play' ? row.step * 1.5 : 0;
+    invalidate();
   }
   useLayoutEffect(() => draw(now));
   useDisplay((position) => {
@@ -104,7 +113,7 @@ function Street({ game, ready }: Props & { ready: () => void }) {
   const { m, alert, shade } = useMemo(() => yard(), []);
   const { lamps, heat } = useMemo(() => lights(), []);
   const now = bakerySample(game, game.step);
-  const peak = Math.max(...game.data.facts.ovenW!);
+  const peak = Math.max(1, ...game.data.facts.ovenW!);
   const from = lighting(now, peak);
   const to = game.phase === 'play' ? lighting(bakerySample(game, game.step + 1), peak) : from;
   const transition = { step: now.step, sunlight: to.sunlight };
@@ -157,7 +166,7 @@ function Readings({ game }: Props) {
   const { t, number, data, phase } = game;
   const now = bakerySample(game, game.step);
   const limit = order(game);
-  const scale = Math.max(...data.settings[1]!.values.map(Number)) * 1000;
+  const scale = Math.max(1, ...data.settings[1]!.values.map(Number)) * 1000;
   const needed = useMemo(
     () => Math.max(...data.choices.map((c) => c.series.vansWh!.at(-1)!)),
     [data],
@@ -175,17 +184,26 @@ function Readings({ game }: Props) {
   const end = now.step >= departure;
   const delivery = deliveryText(game, end, progress);
   const width = (w: number) => (100 * w) / scale + '%';
+  const share = (row: Reading) => (row.total > 0 ? (100 * row.shop) / row.total + '%' : '0%');
   useDisplay((position) => {
-    if (phase !== 'play') {
+    if (
+      phase !== 'play' ||
+      !value.current ||
+      !bakery.current ||
+      !vans.current ||
+      !meter.current ||
+      !bar.current ||
+      !amber.current
+    ) {
       return;
     }
     const row = bakerySample(game, position);
-    value.current!.textContent = power(row);
-    bakery.current!.textContent = ovens(row);
-    vans.current!.textContent = delivery(row);
-    meter.current!.dataset.over = String(row.total > limit * 1000);
-    bar.current!.style.width = width(row.total);
-    amber.current!.style.width = (100 * row.shop) / row.total + '%';
+    value.current.textContent = power(row);
+    bakery.current.textContent = ovens(row);
+    vans.current.textContent = delivery(row);
+    meter.current.dataset.over = String(row.total > limit * 1000);
+    bar.current.style.width = width(row.total);
+    amber.current.style.width = share(row);
   });
   return (
     <>
@@ -205,7 +223,7 @@ function Readings({ game }: Props) {
           <strong ref={value}>{power(now)}</strong>
           <div className="bakery-scale">
             <div ref={bar} style={{ width: width(now.total) }}>
-              <div ref={amber} style={{ width: (100 * now.shop) / now.total + '%' }} />
+              <div ref={amber} style={{ width: share(now) }} />
             </div>
             <span style={{ left: width(limit * 1000) }} />
           </div>

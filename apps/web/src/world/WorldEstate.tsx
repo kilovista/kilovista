@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { gameEntry } from '../navigation/game-history';
 import { PrimaryButton } from '../ui/PrimaryButton';
 import { Slider } from '../ui/Slider';
 import {
@@ -8,6 +9,8 @@ import {
   Suspense,
   memo,
   useCallback,
+  useMemo,
+  useLayoutEffect,
   useEffect,
   useRef,
   useState,
@@ -34,7 +37,7 @@ import {
 import { address, readView, type View } from './world-view';
 import { DistrictPanel } from './WorldDistrict';
 import { LiveWorldSource } from './world-source';
-import { useWorldResults } from './use-world-results';
+import { useWorldResults, type Pair } from './use-world-results';
 import type { Night } from './game/use-tutorial';
 import { Welcome } from './game/Welcome';
 import { useGame } from './game/use-game';
@@ -67,11 +70,18 @@ function projectWorld(result: District, baseline: District, estate: View['estate
 }
 
 function useWorldView(source: WorldSource, search: string) {
-  const [view, setView] = useState(() => readView(search));
+  const [{ view, previous }, navigate] = useState<{ view: View; previous?: Pair }>(() => ({
+    view: readView(search),
+  }));
   const { block } = view;
   const [recent, setRecent] = useState<number>();
   const { estate } = view;
-  const { result, baseline, pending, unavailable, retry } = useWorldResults(source, view);
+  const { result, baseline, pending, unavailable, retry } = useWorldResults(source, view, previous);
+  // Keep the last displayed pair during a remote read, including a bundled day.
+  const setView = useCallback(
+    (next: View) => navigate({ view: next, previous: { result, baseline } }),
+    [result, baseline],
+  );
   const projection = projectWorld(result, baseline, estate);
   const { run } = projection;
   const focusedHouse = run && view.house !== undefined ? run.houses[view.house] : undefined;
@@ -193,7 +203,7 @@ function StageTimeline({
 }
 
 function inFreePlay(search: string) {
-  return new URLSearchParams(search).has('world') || history.state?.freePlay === true;
+  return new URLSearchParams(search).has('world') || gameEntry().freePlay === true;
 }
 
 function useFreePlay(search: string) {
@@ -213,7 +223,7 @@ function useFreePlay(search: string) {
     if (location.search) {
       history.pushState({ screen: 'start' }, '', '/');
       window.dispatchEvent(new PopStateEvent('popstate'));
-    } else if (history.state?.freePlay) {
+    } else if (gameEntry().freePlay) {
       history.back();
     }
   }
@@ -314,7 +324,7 @@ function useStart(state: WorldStep['state'], game: ReturnType<typeof useGame>, s
   const following = nextCase(items, inCase?.site);
   const next = useNextAction(following, () => {
     void game.autumn()?.then(() => {
-      if (history.state?.screen === 'game') {
+      if (gameEntry().screen === 'game') {
         state.change({ caseId: undefined });
       }
     });
@@ -733,6 +743,12 @@ function FirstVisitHint() {
 function WorldHeading({ state, start = false }: Pick<WorldStep, 'state'> & { start?: boolean }) {
   const { t } = useTranslation('world');
   const { view } = state;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (!start) {
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [start, view.estate, view.block]);
   const nested = view.estate || view.block;
   const title = view.estate
     ? t('estateName', { estate: view.estate })
@@ -741,7 +757,9 @@ function WorldHeading({ state, start = false }: Pick<WorldStep, 'state'> & { sta
     <>
       {nested && <BackLink href={districtAddress(view)}>{t('cases.freePlay.title')}</BackLink>}
       <div className="world-heading">
-        <h1 id="world-heading">{view.block ? t('building') : title}</h1>
+        <h1 ref={heading} tabIndex={-1} id="world-heading">
+          {view.block ? t('building') : title}
+        </h1>
         <p className="world-question">
           {!view.block && <span>{t('question')}</span>}
           <output>{state.pending && t('updating')}</output>
@@ -818,10 +836,16 @@ function WorldControls({
   );
 }
 
-function WorldLevers({ view, change }: Pick<ReturnType<typeof useWorldView>, 'view' | 'change'>) {
+const WorldLevers = memo(function WorldLevers({
+  view,
+  change,
+}: Pick<ReturnType<typeof useWorldView>, 'view' | 'change'>) {
   const { t, i18n } = useTranslation('world');
   const { nightShare, timers, batteryShare } = view;
-  const percent = new Intl.NumberFormat(i18n.language, { style: 'percent' });
+  const percent = useMemo(
+    () => new Intl.NumberFormat(i18n.language, { style: 'percent' }),
+    [i18n.language],
+  );
   return (
     <>
       {view.block && <p className="world-question">{t('question')}</p>}
@@ -883,10 +907,10 @@ function WorldLevers({ view, change }: Pick<ReturnType<typeof useWorldView>, 'vi
       </fieldset>
     </>
   );
-}
+});
 
 function leaveCase(state: WorldStep['state']) {
-  if (history.state?.fromRiverside) {
+  if (gameEntry().fromRiverside) {
     history.back();
   } else {
     state.change({ caseId: undefined });

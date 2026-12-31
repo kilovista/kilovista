@@ -18,35 +18,70 @@ public final class RivalMatch {
 
   private final Rival rival = new Rival();
 
+  public enum Field {
+    GAME,
+    SEED,
+    AUTUMN,
+    WINTER,
+    SPRING,
+    SUMMER,
+    FINALE;
+
+    public static final List<Field> SEASONS =
+        Season.YEAR.stream().map(season -> valueOf(season.name())).toList();
+  }
+
+  public static final class InvalidGame extends IllegalArgumentException {
+    private static final long serialVersionUID = 1L;
+
+    private final Field invalidField;
+
+    public InvalidGame(Field field) {
+      super(field.name());
+      this.invalidField = field;
+    }
+
+    private InvalidGame(Field field, IllegalArgumentException cause) {
+      super(field.name(), cause);
+      this.invalidField = field;
+    }
+
+    public Field field() {
+      return invalidField;
+    }
+  }
+
   public record Plan(List<String> items, String night, String timers) {
-    private Finale parse(String season) {
+    public Plan {
+      items = List.copyOf(items);
+    }
+
+    private Finale parse(Field season) {
       try {
-        if (!List.of("half", "full").contains(night)
-            || !List.of("sync", "spread").contains(timers)) {
-          throw new IllegalArgumentException(season);
-        }
-        return Finale.from(
-            new WorldCampaign.Settings(
-                season, items, "full".equals(night), "spread".equals(timers)));
+        return Finale.from(WorldCampaign.Settings.from(season.name(), items, night, timers));
       } catch (IllegalArgumentException invalid) {
-        throw new IllegalArgumentException(season, invalid);
+        throw new InvalidGame(season, invalid);
       }
     }
   }
 
   public record Game(List<Plan> seasons, Plan finale, int seed) {
+    public Game {
+      seasons = List.copyOf(seasons);
+    }
+
     private Rival.Game parse() {
       if (seed <= 0) {
-        throw new IllegalArgumentException("SEED");
+        throw new InvalidGame(Field.SEED);
       }
-      if (seasons.size() != Season.values().length) {
-        throw new IllegalArgumentException("GAME");
+      if (seasons.size() != Season.YEAR.size()) {
+        throw new InvalidGame(Field.GAME);
       }
       return new Rival.Game(
-          IntStream.range(0, 4)
-              .mapToObj(i -> seasons.get(i).parse(List.of(Season.values()).get(i).name()))
+          IntStream.range(0, Season.YEAR.size())
+              .mapToObj(i -> seasons.get(i).parse(Field.SEASONS.get(i)))
               .toList(),
-          finale.parse("FINALE"));
+          finale.parse(Field.FINALE));
     }
   }
 
@@ -74,16 +109,20 @@ public final class RivalMatch {
   }
 
   public record Step(
-      List<Work> work,
-      Optional<Rival.Answer> answer,
-      int start,
-      int left,
-      int bestSafe,
-      int days) {}
+      List<Work> work, Optional<Rival.Answer> answer, int start, int left, int bestSafe, int days) {
+    public Step {
+      work = List.copyOf(work);
+    }
+  }
 
   public record Advice(String version, int best, Optional<Suggestion> change) {}
 
-  public record Suggestion(int gain, List<Integer> days, List<Rival.Change> changes) {}
+  public record Suggestion(int gain, List<Integer> days, List<Rival.Change> changes) {
+    public Suggestion {
+      days = List.copyOf(days);
+      changes = List.copyOf(changes);
+    }
+  }
 
   public Advice advice(Game game, ForkJoinPool pool) {
     return rival.advice(game.parse(), game.seed(), pool);

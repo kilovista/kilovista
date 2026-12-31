@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ComponentProps } from 'react';
+import type { ComponentProps, Ref } from 'react';
 
 type Band = readonly [number, number];
 type Props = ComponentProps<'input'> & {
+  thumbRef?: Ref<HTMLDivElement>;
   ticks?: number;
   cheap?: Band;
   marker?: Band;
@@ -13,7 +14,7 @@ type Props = ComponentProps<'input'> & {
 function band([start, end]: Band) {
   return { left: start + '%', width: end - start + '%' };
 }
-export function Slider({ ticks = 0, cheap, marker, extent = 100, ...input }: Props) {
+export function Slider({ thumbRef, ticks = 0, cheap, marker, extent = 100, ...input }: Props) {
   return (
     <div className="kv-slider">
       <div className="kv-rail" data-tariff={!!cheap}>
@@ -23,6 +24,7 @@ export function Slider({ ticks = 0, cheap, marker, extent = 100, ...input }: Pro
           <span key={i} style={{ left: ((i + 1) * extent) / ticks + '%' }} />
         ))}
         <div
+          ref={thumbRef}
           className="kv-thumb"
           style={{
             left:

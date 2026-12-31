@@ -72,18 +72,46 @@ it('restores the committed minute and discards a cancelled frame even if already
   expect(document.querySelector('.world-time')).toHaveTextContent('19:00');
   expect(paints.at(-1)).toBe(28);
   frames[1]!(300);
-  expect(commit).toHaveBeenCalledTimes(1);
+  expect(commit).not.toHaveBeenCalled();
   expect(paints).toHaveLength(2);
 });
 
-it('cannot paint or queue another frame when stopped during flushSync', () => {
+it('draws with the latest subscriber and stops delivering frames on unmount', () => {
+  const first = vi.fn<(value: number) => void>();
+  const next = vi.fn<(value: number) => void>();
+  const view = renderHook((draw) => useDisplay(draw), { initialProps: first });
+  const stop = moveClock(28, 30, vi.fn());
+  advanceTime(16);
+  view.rerender(next);
+  advanceTime(16);
+  view.unmount();
+  advanceTime(16);
+  stop();
+  expect(first).toHaveBeenCalledOnce();
+  expect(next).toHaveBeenCalledOnce();
+});
+
+it('commits only integer crossings while the display keeps drawing fractional frames', () => {
+  const draw = vi.fn<(value: number) => void>();
+  const commit = vi.fn<(value: number) => void>();
+  renderHook(() => useDisplay(draw));
+  moveClock(28, 30, commit);
+  advanceTime(650);
+  expect(commit.mock.calls).toEqual([[29], [30]]);
+  expect(draw.mock.calls.length).toBeGreaterThan(30);
+});
+
+it('cannot paint or queue another frame when stopped during a commit', () => {
   const paint = vi.fn<(value: number) => void>();
   renderHook(() => useDisplay(paint));
   const stop = moveClock(28, 40, () => {
     stop(true);
   });
-  advanceTime(32);
-  expect(paint).not.toHaveBeenCalled();
+  advanceTime(48);
+  const frames = paint.mock.calls.length;
+  expect(frames).toBeGreaterThan(0);
+  advanceTime(64);
+  expect(paint).toHaveBeenCalledTimes(frames);
   expect(vi.getTimerCount()).toBe(0);
 });
 

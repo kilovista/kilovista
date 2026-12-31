@@ -3,6 +3,7 @@
 
 package com.kilovista.result.internal;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -20,7 +21,8 @@ class RunRetentionConfiguration {
   }
 
   @Bean
-  RunRetentionScheduler runRetentionScheduler(RunRetentionService retention) {
-    return new RunRetentionScheduler(retention);
+  RunRetentionScheduler runRetentionScheduler(
+      RunRetentionService retention, MeterRegistry metrics) {
+    return new RunRetentionScheduler(retention, metrics);
   }
 }

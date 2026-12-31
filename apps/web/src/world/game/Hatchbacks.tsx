@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useLayoutEffect, useRef, useMemo, useEffect } from 'react';
+import { useLayoutEffect, useRef, useMemo } from 'react';
+import { useThree } from '@react-three/fiber';
+import { useGeometry, useInstanceCapacity } from '../scene-geometry';
 import { Color, Object3D, type InstancedMesh, type ShaderMaterial } from 'three';
 import { interpolate, useDisplay } from '../display-clock';
 import { bayX, carZ, carScale } from './case-camera';
-import { hatchback, finish, wallLead, farWallLead, distantCar } from './car';
+import { hatchback, finish } from './car';
 import type { CarSession } from './case-cars';
 
 const paint = [0xd5cfdf, 0x066ccb, 0x7886a3, 0x04cbbc, 0x166de0, 0xffbb15, 0xe3dae8, 0xf33036];
-type Kind = keyof typeof hatchback;
+type Parts = ReturnType<typeof hatchback>;
+type Kind = keyof Parts;
 type Car = {
   x: number;
   z: number;
@@ -23,23 +26,37 @@ type Car = {
 type Lighting = { warm: number; step?: number; next?: number };
 type Props = Lighting & { cars: Car[]; far?: boolean; wall?: boolean; customLead?: boolean };
 
-function Fleet({ cars, kind, warm, wall, far, step, next }: Props & { kind: Kind }) {
-  const parts = far ? distantCar : hatchback;
-  const cable = far ? farWallLead : wallLead;
+function Fleet({
+  cars,
+  kind,
+  warm,
+  geometry,
+  capacity,
+  step,
+  next,
+}: Props & { kind: Kind; geometry: Parts[Kind]; capacity: number }) {
+  const invalidate = useThree((state) => state.invalidate);
+  useGeometry(geometry);
   const ref = useRef<InstancedMesh>(null);
   const material = useMemo(() => finish(kind, 0), [kind]);
   useDisplay((position) => {
     const shader = ref.current?.material as ShaderMaterial | undefined;
     if (shader && step !== undefined && next !== undefined) {
       shader.uniforms.warm!.value = interpolate(warm, next, position - step);
+      invalidate();
     }
   });
-  useEffect(() => () => material.dispose(), [material]);
   useLayoutEffect(() => {
-    const mesh = ref.current!;
+    const mesh = ref.current;
+    if (!mesh) {
+      return;
+    }
     (mesh.material as ShaderMaterial).uniforms.warm!.value = warm;
     let count = 0;
-    mesh.setColorAt(0, new Color());
+    const tint = new Color();
+    if (!mesh.instanceColor) {
+      mesh.setColorAt(0, tint);
+    }
     const pose = new Object3D();
     cars.forEach(({ charging, x, y, z, yaw, scale, paint }) => {
       pose.position.set(x, y, z);
@@ -47,22 +64,31 @@ function Fleet({ cars, kind, warm, wall, far, step, next }: Props & { kind: Kind
       pose.scale.setScalar(scale);
       pose.updateMatrix();
       mesh.setMatrixAt(count, pose.matrix);
-      mesh.setColorAt(count++, new Color(kind === 'lamps' && !charging ? 0 : paint));
+      mesh.setColorAt(count++, tint.setHex(kind === 'lamps' && !charging ? 0 : paint));
     });
     mesh.count = count;
     mesh.instanceMatrix.needsUpdate = true;
-    mesh.instanceColor!.needsUpdate = true;
-  }, [cars, kind, material, warm]);
+    if (mesh.instanceColor) {
+      mesh.instanceColor.needsUpdate = true;
+    }
+    invalidate();
+  }, [cars, kind, capacity, geometry, warm, invalidate]);
   return (
     <instancedMesh
       ref={ref}
-      args={[wall && kind === 'lead' ? cable : parts[kind], material, cars.length]}
+      args={[geometry, undefined, capacity]}
       frustumCulled={false}
-    />
+      visible={cars.length > 0}
+    >
+      <shaderMaterial {...material} />
+    </instancedMesh>
   );
 }
 export function FleetParts(props: Props) {
-  return (Object.keys(hatchback) as Kind[])
+  const { far, wall } = props;
+  const capacity = useInstanceCapacity(props.cars.length);
+  const parts = useMemo(() => hatchback(far, wall), [far, wall]);
+  return (Object.keys(parts) as Kind[])
     .filter((kind) => !props.customLead || kind !== 'lead')
     .filter((kind) => !props.wall || !['post', 'screen', 'glow'].includes(kind))
     .map((kind) => {
@@ -72,7 +98,18 @@ export function FleetParts(props: Props) {
           kind === 'screen' ||
           (car.present && (!(kind === 'lead' || kind === 'glow') || car.charging)),
       );
-      return cars.length > 0 && <Fleet {...props} cars={cars} key={kind} kind={kind} />;
+      return (
+        capacity > 0 && (
+          <Fleet
+            {...props}
+            cars={cars}
+            key={kind}
+            kind={kind}
+            capacity={capacity}
+            geometry={parts[kind]}
+          />
+        )
+      );
     });
 }
 export function Hatchbacks({ cars, ...light }: Lighting & { cars: CarSession['cars'] }) {
@@ -103,9 +140,6 @@ export function ParkedCars({
   far?: boolean;
   wall?: boolean;
 }) {
-  if (!places.length) {
-    return null;
-  }
   return (
     <FleetParts
       wall={wall}

@@ -56,7 +56,7 @@ public final class FrostCase {
 
   static final Conditions BASE = new Conditions(1, 1, 1);
 
-  static final WorldDay SNAP = new WorldDay(-4, 0.4, 0);
+  static final WorldDay SNAP = WorldDay.eveningFront(-4, 0.4, 0);
 
   private static final List<Double> LOAD =
       WorldEstate.generate(WorldEstate.DEFAULT_SEED, WorldEstate.DEFAULT_HOUSE_COUNT)
@@ -79,17 +79,14 @@ public final class FrostCase {
       double outdoorC,
       HeatPumpBuilding.Step heating,
       double householdW,
-      double pricePerKwh) {
+      double pricePerKwh,
+      ThermalComfort.Assessment comfort) {
     public double connectionW() {
       return householdW + heating.operation().electricW();
     }
 
     public double kwh() {
       return connectionW() * SECONDS / 3_600_000;
-    }
-
-    ThermalComfort.Assessment comfort() {
-      return ThermalComfort.assess(heating.thermal().airTrajectory(), LOWER_C, UPPER_C);
     }
 
     // Each exponential is monotone. Keep both sides of instantaneous air jumps.
@@ -105,6 +102,10 @@ public final class FrostCase {
   public record Temperature(int index, double celsius) {}
 
   public record Result(int degrees, Limit limit, List<Step> steps, double kwh, double bill) {
+    public Result {
+      steps = List.copyOf(steps);
+    }
+
     public Temperature low() {
       return steps.stream()
           .map(s -> s.extreme(true))
@@ -173,7 +174,8 @@ public final class FrostCase {
       var request = new HeatPumpBuilding.Request(SECONDS, Math.max(0, heat));
       var heating = HeatPumpBuilding.propagate(network, wall, outdoor, List.of(request)).getFirst();
       wall = heating.thermal().massTrajectory().terminalC();
-      var step = new Step(i, outdoor, heating, LOAD.get(i), WorldTime.ratePerKwh(i));
+      var comfort = ThermalComfort.assess(heating.thermal().airTrajectory(), LOWER_C, UPPER_C);
+      var step = new Step(i, outdoor, heating, LOAD.get(i), WorldTime.ratePerKwh(i), comfort);
       steps.add(step);
       energy += step.kwh();
       bill += step.kwh() * step.pricePerKwh();

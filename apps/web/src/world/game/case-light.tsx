@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import { useRef } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
+import { useThree } from '@react-three/fiber';
 import { useDisplay, interpolate } from '../display-clock';
-import { Color, type ShaderMaterial } from 'three';
+import { Color } from 'three';
 
 export const foliage = `
  varying vec3 tint;
@@ -21,23 +22,28 @@ export const foliage = `
    #include <colorspace_fragment>
  }`;
 
+const warm = new Color(0x716373);
+const cool = new Color(0x0b1021);
+
 export function Path({ night, step, next }: { night: number; step: number; next: number }) {
-  const material = useRef<ShaderMaterial>(null);
-  const warm = new Color(0x716373),
-    cool = new Color(0x0b1021);
+  const uniforms = useMemo(() => ({ stone: { value: new Color() } }), []);
+  const invalidate = useThree((state) => state.invalidate);
+  useLayoutEffect(() => {
+    uniforms.stone.value.lerpColors(warm, cool, night);
+    invalidate();
+  }, [night, uniforms, invalidate]);
   useDisplay((position) => {
-    const stone = material.current?.uniforms.stone?.value as Color | undefined;
-    stone?.lerpColors(warm, cool, interpolate(night, next, position - step));
+    uniforms.stone.value.lerpColors(warm, cool, interpolate(night, next, position - step));
+    invalidate();
   });
   return (
     <group rotation-y={Math.PI / 4}>
       <mesh position={[12, 2.1, 43]} rotation-x={-Math.PI / 2} renderOrder={-3}>
         <planeGeometry args={[420, 160]} />
         <shaderMaterial
-          ref={material}
           transparent
           depthWrite={false}
-          uniforms={{ stone: { value: new Color(0x716373).lerp(new Color(0x0b1021), night) } }}
+          uniforms={uniforms}
           vertexShader={`varying vec2 p;
  void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
           fragmentShader={`varying vec2 p;uniform vec3 stone;

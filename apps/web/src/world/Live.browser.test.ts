@@ -50,12 +50,19 @@ async function observe({ selector, free }: { selector: string; free: boolean }) 
   const rect = (el: Element) => {
     const { x, y, width, height } = el.getBoundingClientRect();
     const anchor = el.closest<HTMLElement>('.district-tag');
-    return [
-      x - (parseFloat(anchor?.style.left ?? '') || 0),
-      y - (parseFloat(anchor?.style.top ?? '') || 0),
-      width,
-      height,
-    ];
+    if (!anchor) {
+      return [x, y, width, height];
+    }
+    // The camera uses a translation in flight, then commits the final left/top.
+    const [dx = '0', dy = '0'] = anchor.style.translate
+      ? getComputedStyle(anchor).translate.split(' ')
+      : [];
+    const left = parseFloat(anchor.style.left || '0') + parseFloat(dx);
+    const top = parseFloat(anchor.style.top || '0') + parseFloat(dy);
+    if (!Number.isFinite(left) || !Number.isFinite(top)) {
+      throw new Error('Invalid projected position: ' + anchor.style.cssText);
+    }
+    return [x - left, y - top, width, height];
   };
   const low = elements.map(rect);
   const high = elements.map(rect);

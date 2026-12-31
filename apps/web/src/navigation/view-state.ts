@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import { findCase } from '../world/game/cases';
+import { caseId } from '../world/game/case-id';
 import { ownsQuery } from './owned-query';
 
+const cases = new Set<string>(Object.values(caseId));
+
 export function worldEstateRequested(params: URLSearchParams): boolean {
-  if (findCase(params.get('case'))) {
+  if (cases.has(params.get('case') ?? '')) {
     return ownsQuery(params, ['case']);
   }
   const world = params.get('world');

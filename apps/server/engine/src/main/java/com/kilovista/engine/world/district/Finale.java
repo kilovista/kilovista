@@ -41,7 +41,9 @@ import jdk.jfr.StackTrace;
  */
 public record Finale(int equipment, boolean allNight, boolean spread) {
   public Finale {
-    if (equipment < 0 || equipment > FinalePhysics.ALL || (spread && (equipment & 3) == 3)) {
+    if (equipment < 0
+        || equipment > FinalePhysics.ALL
+        || (spread && PlanCode.coordinated(equipment))) {
       throw new IllegalArgumentException("Invalid equipment or timers");
     }
   }
@@ -58,9 +60,13 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
       int squareKw,
       int squareStartHour,
       int squareEndHour,
-      int homesPerEstate) {}
+      int homesPerEstate) {
+    public Rules {
+      starLimits = List.copyOf(starLimits);
+    }
+  }
 
-  private static final int DAYS = 1000;
+  static final int DAYS = WorldCampaign.FINALE_DAYS;
 
   public static final long TRIAL_SEED = 1;
 
@@ -69,7 +75,7 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
   private static final String CODES = ".ABCDEFGHIJKLMNOPQ";
 
   static final List<String> ITEMS =
-      Stream.concat(WorldCampaignTable.ITEMS.stream(), Stream.of("TS", "WA", "WB")).toList();
+      Stream.concat(CampaignRules.ITEMS.stream(), Stream.of("TS", "WA", "WB")).toList();
 
   static Rules rules() {
     var city = FinaleEvent.CITY;
@@ -93,23 +99,29 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
   }
 
   public static int stars(int safe) {
-    return (int) LIMITS.stream().filter(limit -> safe >= limit).count();
+    int stars = 0;
+    for (int limit : LIMITS) {
+      if (safe >= limit) {
+        stars++;
+      }
+    }
+    return stars;
   }
 
   int mode() {
-    return (allNight ? 1 : 0) + (spread ? 2 : 0);
+    return PlanCode.mode(allNight, spread);
   }
 
-  int index() {
-    return equipment * 4 + mode();
+  public int index() {
+    return PlanCode.pack(equipment, mode());
   }
 
   int group() {
-    return index() & ~(1020 * 4);
+    return PlanCode.pack(equipment & PlanCode.SHARED, mode());
   }
 
   static Finale plan(int i) {
-    return new Finale(i / 4, (i & 1) != 0, (i & 2) != 0);
+    return PlanCode.unpack(i);
   }
 
   public record Result(double peak, boolean ready, String cause, double bill) {
@@ -137,7 +149,7 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
   }
 
   private static WorldDay trial(Season season, long seed, int number) {
-    return season.trial(seed, (number + 3) / 4, Campaign.RIVERSIDE);
+    return season.trial(seed, Math.ceilDiv(number, Season.YEAR.size()), Campaign.RIVERSIDE);
   }
 
   public static WorldCampaign.Weather weather(int seed) {
@@ -168,8 +180,8 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
   private Replay prepare(Season season, boolean trace) {
     var physics = new FinalePhysics(FinaleEvent.CITY, season, equipment, mode());
     var controller =
-        new CampaignPhysics(WorldCampaignTable.SEED)
-            .draws(physics.forecastDay(), equipment, WorldCampaignTable.BATTERY, trace);
+        new CampaignPhysics(CampaignRules.SEED)
+            .draws(physics.forecastDay(), equipment, CampaignRules.BATTERY, trace);
     return new Replay(physics, controller, season);
   }
 
@@ -211,12 +223,17 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
     return new FinaleForecast(replay.season().name(), Collections.unmodifiableMap(sites));
   }
 
+  /** The four seed-independent planning days, without running any trials. */
+  public List<FinaleForecast> forecast() {
+    return Season.YEAR.stream().map(this::prepare).map(this::forecast).toList();
+  }
+
   public FinaleSummary summary() {
     return summary(TRIAL_SEED);
   }
 
   public FinaleSummary summary(long seed) {
-    var seasons = Arrays.stream(Season.values()).map(this::prepare).toList();
+    var seasons = Season.YEAR.stream().map(this::prepare).toList();
     var days = new StringBuilder(DAYS);
     var counts = new int[CODES.length()];
     for (int i = 0; i < DAYS; i++) {
@@ -251,7 +268,7 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
     if (number < 1 || number > DAYS) {
       throw new IllegalArgumentException("Day outside finale");
     }
-    return List.of(Season.values()).get((number - 1) % 4);
+    return Season.YEAR.get((number - 1) % Season.YEAR.size());
   }
 
   /** Indexed by day number, independent of worker order. */
@@ -385,7 +402,7 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
       }
       var groups = plans.stream().collect(Collectors.groupingBy(Finale::group));
       for (var group : groups.values()) {
-        for (var season : Season.values()) {
+        for (var season : Season.YEAR) {
           new Batch(group, season).run(scores, seed, firstDay, lastDay);
         }
       }
@@ -428,11 +445,11 @@ public record Finale(int equipment, boolean allNight, boolean spread) {
     void run(Map<Finale, Scores> scores, long seed, int start, int days) {
       var first = plans.getFirst();
       var p = new FinalePhysics(FinaleEvent.CITY, season, first.equipment, first.mode());
-      var output = new Scores[16384];
+      var output = new Scores[PlanCode.SIZE];
       for (var plan : plans) {
         output[plan.index()] = Objects.requireNonNull(scores.get(plan));
       }
-      for (int n = List.of(Season.values()).indexOf(season); n < days; n += 4) {
+      for (int n = Season.YEAR.indexOf(season); n < days; n += Season.YEAR.size()) {
         if (n + 1 < start) {
           continue;
         }

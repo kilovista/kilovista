@@ -3,7 +3,8 @@
 
 """Calculate the stage and full-chain observations with pvlib."""
 
-from datetime import datetime
+import argparse
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 
@@ -33,6 +34,7 @@ def chain(case, profile):
     rating = p["system_capacity"] * 1000
     dc = np.maximum(pvsystem.pvwatts_dc(poa, cell, rating, profile["gammaPerC"],
                                         k=None, cap_adjustment=False), 0)
+    dc = dc * (1 - profile["lossesFraction"])
     ac = inverter.pvwatts(dc, rating / p["dc_ac_ratio"] / profile["etaNom"],
                           eta_inv_nom=profile["etaNom"], eta_inv_ref=0.9637)
     for i, sample in enumerate(samples):
@@ -42,9 +44,30 @@ def chain(case, profile):
             float(s["expected"][key]) * (s["durationSeconds"] / 3600) for s in samples)
 
 
+def roof_checks(fixture):
+    """Reuse the pinned weather and site with the roof losses and 7 W standby."""
+    for case in fixture["fullChainCases"][:3]:
+        sample = case["samples"][0]
+        midpoint = datetime.fromisoformat(sample["startUtc"]) + timedelta(seconds=30)
+        delta = float(spa.calculate_deltat(midpoint.year, midpoint.month))
+        profile = dict(fixture["profile"], gammaPerC=-0.004,
+                       lossesFraction=1 - 0.95 * 0.99, standbyPowerW=7, deltaTSeconds=delta)
+        chain(dict(case, samples=[sample]), profile)
+        expected = sample["expected"]
+        standby = profile["standbyPowerW"] if expected["ac"] == 0 else 0
+        print(json.dumps(dict(expected, id=case["id"], deltaT=delta, standby=standby),
+                         allow_nan=False))
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--roof-checks", action="store_true")
+    args = parser.parse_args()
     source = Path(__file__).resolve().parents[2] / "validation/cases/pv/1.0.0"
     fixture = json.loads((source / "pvwatts-v5-reference.json").read_text())
+    if args.roof_checks:
+        roof_checks(fixture)
+        return
     for case in fixture["dcCases"]:
         case["expectedDcPowerW"] = float(pvsystem.pvwatts_dc(**case["parameters"]))
     for case in fixture["inverterCases"]:

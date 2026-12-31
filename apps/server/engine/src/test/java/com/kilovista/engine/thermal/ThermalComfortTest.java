@@ -28,6 +28,32 @@ class ThermalComfortTest {
     assertEquals(3 * StrictMath.log(1.2) - .5, comfort.underDegreeSeconds(), 1e-14, CONTEXT);
   }
 
+  @Test
+  void degreeSecondsStayNonnegativeWithinAnUlpOfACrossing() {
+    // Synthetic trajectory, seed 2026. A short tail follows the crossing at 19 C.
+    var cooling =
+        new ThermalTrajectory(28.76044216857366, -46.66675857858993, 900, 124.71761054733804);
+    var heating =
+        new ThermalTrajectory(
+            -cooling.initialC(),
+            -cooling.equilibriumC(),
+            cooling.tauSeconds(),
+            cooling.durationSeconds());
+    assertAll(
+        () ->
+            assertEquals(
+                0,
+                ThermalComfort.assess(cooling, 19, 100).underDegreeSeconds(),
+                1e-23,
+                "Negligible cooling tail"),
+        () ->
+            assertEquals(
+                0,
+                ThermalComfort.assess(heating, -100, -19).overDegreeSeconds(),
+                1e-23,
+                "Negligible heating tail"));
+  }
+
   private static double degreeSeconds(ThermalComfort.Assessment a) {
     return a.underDegreeSeconds() + a.overDegreeSeconds();
   }

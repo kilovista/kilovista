@@ -20,7 +20,7 @@ plugins {
     id("com.diffplug.spotless") version "8.10.2" apply false
     id("net.ltgt.errorprone") version "5.1.1" apply false
     id("net.ltgt.nullaway") version "3.2.0" apply false
-    id("org.springframework.boot") version "4.1.1" apply false
+    id("org.springframework.boot") version "4.1.4" apply false
 }
 
 val pmdVersion = "7.27.0"
@@ -32,6 +32,7 @@ val javaProjects =
     listOf(
         project(":apps:server:application"),
         project(":apps:server:worker"),
+        project(":apps:server:messaging"),
         project(":apps:server:engine"),
     )
 
@@ -167,6 +168,7 @@ val duplicateCode = tasks.register<JavaExec>("duplicateCode") {
     classpath = cpd
     mainClass.set("tools/quality/DuplicateCode.java")
     args(javaProjects.map { it.file("src/main/java") })
+    args(file("apps/server/engine/src/tools/java"))
 }
 
 tasks.named("check") {

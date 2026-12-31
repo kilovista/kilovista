@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kilovista contributors
 // SPDX-License-Identifier: Apache-2.0
 
+import { gameEntry, backBy } from '../../navigation/game-history';
 import { gameHome } from './use-session';
 import { range } from '../../ui/format';
 import { AppHeader } from '../../ui/AppHeader';
@@ -632,7 +633,7 @@ function ResultActions({ ctrl, game }: Props) {
   const { t } = useLabels();
   const perfect = ctrl.trial.summary!.stars === 3;
   // Forward can revisit an answered challenge after the active race has closed.
-  const back = () => history.go(history.state?.stage === 'rival' ? -2 : -1);
+  const back = () => backBy(gameEntry().stage === 'rival' ? 2 : 1);
   const replay = t('outcome.replay'),
     change = t('future.change');
   return (

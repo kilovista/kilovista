@@ -11,7 +11,7 @@ import { Slider } from '../../ui/Slider';
 import { Advice, SeasonOutcome, YearOutcome } from './CampaignOutcome';
 import { planAdvice } from './season-advice';
 export { seasonAdvice } from './season-advice';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UiIcon } from '../../ui/UiIcon';
 import { getPreferences } from '../../i18n/preferences';
@@ -575,6 +575,9 @@ export function Controls({
 }) {
   const { t, percent } = useLabels();
   const { rules, selection: plan } = game;
+  const [expanded, setExpanded] = useState(
+    () => window.innerWidth >= 900 || !!marks?.some((key) => key === 'full' || key === 'spread'),
+  );
   const timers = !(plan.owned.includes('CA') && plan.owned.includes('CB'));
   const spread = option(game, 'spread');
   const fee = plan.spread ? plan.fee : spread.candidate!.fee;
@@ -609,7 +612,8 @@ export function Controls({
   return (
     <details
       className="game-controls"
-      open={window.innerWidth >= 900 || marks?.includes('full') || marks?.includes('spread')}
+      open={expanded}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
       <summary>
         {hint ?? (
@@ -630,12 +634,14 @@ function Replay({ game }: { game: Game }) {
   const { load } = useLiveNumbers();
   const { days, worst } = elapsed(game);
   const { index, step, steps } = replay(game);
+  const progress = useRef<HTMLProgressElement>(null);
+  const marker = useRef<HTMLElement>(null);
   useDisplay((position) => {
-    const bar = document.querySelector('progress');
+    const bar = progress.current;
     if (bar) {
       bar.value = (index - 1) * steps + position + 1;
     }
-    const day = document.querySelector<HTMLElement>('[data-check=live] i');
+    const day = marker.current;
     if (day) {
       day.style.width = percentWidth((position + 1) / steps);
     }
@@ -651,6 +657,7 @@ function Replay({ game }: { game: Game }) {
     <>
       <h3>{t('game.load.checks')}</h3>
       <progress
+        ref={progress}
         aria-label={t('game.load.checks')}
         value={game.frame + 1}
         max={steps * game.rules.draws.length}
@@ -668,6 +675,7 @@ function Replay({ game }: { game: Game }) {
           return (
             <b key={key} data-check={status}>
               <i
+                ref={status === 'live' ? marker : undefined}
                 aria-hidden="true"
                 style={{ width: percentWidth(sample ? (sample.end + 1) / steps : 0) }}
               />
@@ -734,9 +742,9 @@ function Moment({ game, send }: Props) {
   const value = worst.sites[worst.worstSite][step]!;
   const edge = getPreferences().clock === '12' ? 0.4 : 0.25;
   const position = (step - start) / (end - start);
+  const thumb = useRef<HTMLDivElement>(null);
   useDisplay((frame) => {
-    const thumb = document.querySelector<HTMLElement>('.game-moment .kv-thumb');
-    thumb?.style.setProperty('--position', percentWidth((frame - start) / (end - start)));
+    thumb.current?.style.setProperty('--position', percentWidth((frame - start) / (end - start)));
   });
   return (
     <div className="game-moment" data-tone={loadingTone(Math.abs(value))}>
@@ -753,6 +761,7 @@ function Moment({ game, send }: Props) {
           <time>{time(step)}</time>
         </strong>
         <Slider
+          thumbRef={thumb}
           min={start}
           max={end}
           value={step}
@@ -839,33 +848,30 @@ function usePanelFocus(game: Game, send: Props['send']) {
   );
 }
 
-function Trial({ game, send, title }: Props & { title: React.Ref<HTMLHeadingElement> }) {
-  const { t, draw, weather } = useLabels();
-  const { phase, rules } = game;
+function useTrialHeading(game: Game) {
+  const { t, draw } = useLabels();
+  if (game.phase === 'plan') {
+    return { label: t('game.plan.peaks'), announcement: '' };
+  }
   const { index } = replay(game);
+  const day = t('game.clock.season', { n: index, total: game.rules.draws.length });
+  const label = t('game.clock.day', { n: day }) + ' · ' + draw(game, index);
+  return { label, announcement: index > 1 ? label : '' };
+}
 
+function Trial({ game, send, title }: Props & { title: React.Ref<HTMLHeadingElement> }) {
+  const { weather } = useLabels();
+  const { phase } = game;
   const advice = phase === 'plan' ? planAdvice(game) : undefined;
-  const heading = {
-    plan: t('game.plan.peaks'),
-    play:
-      t('game.clock.day', {
-        n: t('game.clock.season', { n: index, total: rules.draws.length }),
-      }) +
-      ' · ' +
-      draw(game, index),
-  };
+  const { label, announcement } = useTrialHeading(game);
   return (
     <>
       <div className={phase === 'plan' ? 'game-row forecast-heading' : 'game-row'}>
-        <h2
-          tabIndex={-1}
-          ref={title}
-          aria-live="polite"
-          aria-describedby={advice ? 'outcome-hint' : undefined}
-        >
+        <h2 tabIndex={-1} ref={title} aria-describedby={advice ? 'outcome-hint' : undefined}>
           <UiIcon name={phase === 'plan' ? 'load' : 'clock'} />
-          {heading[phase === 'plan' ? 'plan' : 'play']}
+          {label}
         </h2>
+        <output className="world-sr-only">{announcement}</output>
         {phase === 'plan' && game.plan.season === game.season && (
           <small>{weather(game.plan.season, game.plan.hardDay.weather)}</small>
         )}
